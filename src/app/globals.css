@@ -1,10 +1,153 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
+/* ===== NEO-BRUTALIST DESIGN SYSTEM TOKENS ===== */
+@theme {
+  --color-brutal-white: #FFFFFF;
+  --color-brutal-black: #000000;
+  --color-brutal-blue: #0336FF;
+  --color-brutal-yellow: #FFD000;
+  --color-brutal-grey: #F0F0F0;
+  --color-brutal-purple: #D8D0F0;
+
+  --font-family-brutal: "Archivo Black", Impact, sans-serif;
+  --font-family-mono: "JetBrains Mono", "Courier New", monospace;
+
+  --animate-float: float 3s ease-in-out infinite;
+  --animate-float-delay: float 3s ease-in-out 1.5s infinite;
+  --animate-pulse-dot: pulse-dot 1.2s ease-in-out infinite;
+  --animate-scan-line: scan-line 2s linear infinite;
+  --animate-progress-fill: progress-fill 2s ease-out forwards;
+  --animate-marquee: marquee 20s linear infinite;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-12px); }
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  @keyframes scan-line {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(100vh); }
+  }
+
+  @keyframes progress-fill {
+    0% { width: 0%; }
+    100% { width: 70%; }
+  }
+
+  @keyframes marquee {
+    0% { transform: translateX(100%); }
+    100% { transform: translateX(-100%); }
+  }
+}
+
+/* ===== BASE RESET ===== */
 html, body {
   margin: 0;
   padding: 0;
-  background-color: #ffffff;
+  background-color: #FFFFFF;
+  color: #000000;
+  overflow-x: hidden;
+}
+
+/* ===== HOLLOW / OUTLINE TEXT ===== */
+.text-hollow {
+  -webkit-text-stroke: 4px #000000;
+  color: transparent;
+}
+
+.text-hollow-lg {
+  -webkit-text-stroke: 6px #000000;
+  color: transparent;
+}
+
+/* ===== VIEWFINDER CROSSHAIR CORNERS ===== */
+.crosshair-corner {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.crosshair-tl {
+  top: 16px;
+  left: 16px;
+  border-top: 3px solid;
+  border-left: 3px solid;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.crosshair-tr {
+  top: 16px;
+  right: 16px;
+  border-top: 3px solid;
+  border-right: 3px solid;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.crosshair-bl {
+  bottom: 16px;
+  left: 16px;
+  border-bottom: 3px solid;
+  border-left: 3px solid;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.crosshair-br {
+  bottom: 16px;
+  right: 16px;
+  border-bottom: 3px solid;
+  border-right: 3px solid;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+/* ===== VIEWFINDER CENTER LINES ===== */
+.viewfinder-lines::before,
+.viewfinder-lines::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.viewfinder-lines::before {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+}
+
+.viewfinder-lines::after {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+}
+
+/* ===== GRID DOTS PATTERN ===== */
+.pattern-dots {
+  background-image: radial-gradient(#000 1.5px, transparent 1.5px);
+  background-size: 20px 20px;
+  opacity: 0.06;
+}
+
+/* ===== BRUTALIST SELECTION ===== */
+::selection {
+  background-color: #0336FF;
+  color: #FFFFFF;
+}
+
+/* ===== TERMINAL BADGE ===== */
+.terminal-badge {
+  font-family: "JetBrains Mono", "Courier New", monospace;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border: 2px solid #000000;
+  background: #FFFFFF;
   color: #000000;
 }

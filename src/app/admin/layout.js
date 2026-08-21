@@ -1,37 +1,77 @@
+    'use client';
+
     import Link from 'next/link';
-    import { LayoutDashboard, Image as ImageIcon, Sparkles, Settings, User } from 'lucide-react';
+    import { usePathname } from 'next/navigation';
+    import { LayoutDashboard, Image as ImageIcon, Sparkles, LogOut } from 'lucide-react';
 
     export default function AdminLayout({ children }) {
+    const pathname = usePathname();
+
+    const navItems = [
+        { href: '/admin', label: 'Live History', icon: LayoutDashboard },
+        { href: '/admin/library-frame', label: 'Library Frames', icon: ImageIcon },
+        { href: '/admin/photo-ai', label: 'Style Library', icon: Sparkles },
+    ];
+
     return (
-        <div className="min-h-screen flex bg-[#F8F9FA] font-sans text-gray-900">
+        <div className="min-h-screen flex bg-[#F8F9FA] font-sans text-gray-900 antialiased">
         
         {/* SIDEBAR - ROYAL BLUE (#0024C1) */}
-        <aside className="w-64 bg-[#0024C1] text-white flex flex-col justify-between shadow-2xl h-screen sticky top-0">
-            <div className="p-6">
-            <h1 className="text-2xl font-black tracking-wider mb-8">
-                PHOTOBRUT <span className="text-[#FFD700]">AI</span>
-            </h1>
+        <aside className="w-60 bg-[#0024C1] text-white flex flex-col justify-between shadow-lg h-screen sticky top-0 shrink-0">
             
-            <nav className="space-y-2">
-                <Link href="/admin" className="flex items-center gap-3 px-4 py-3 rounded-lg text-[#FFD700] bg-white/10 border border-white/5 transition">
-                <LayoutDashboard size={20} />
-                <span className="font-semibold text-sm">Live History</span>
-                </Link>
-                
-                <Link href="/admin/library-frame" className="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-300 hover:bg-white/5 hover:text-white transition">
-                <ImageIcon size={20} />
-                <span className="font-medium text-sm">Library Frames</span>
-                </Link>
-                
-                <Link href="/admin/photo-ai" className="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-300 hover:bg-white/5 hover:text-white transition">
-                <Sparkles size={20} />
-                <span className="font-medium text-sm">Style Library</span>
-                </Link>
+            {/* TOP SECTION: BRAND & NAVIGATION */}
+            <div className="p-5">
+            {/* Brand Header */}
+            <div className="flex items-center gap-2 mb-6 px-1">
+                <h1 className="text-lg font-bold tracking-tight text-white">
+                PHOTOBRUT <span className="text-[#FFD700]">AI</span>
+                </h1>
+                <span className="text-[10px] font-semibold bg-white/15 px-2 py-0.5 rounded text-gray-200">
+                Admin
+                </span>
+            </div>
+
+            <p className="text-[11px] font-medium text-blue-200/60 uppercase tracking-wider mb-2 px-1">
+                Management
+            </p>
+            
+            <nav className="space-y-1">
+                {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
+
+                return (
+                    <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-colors text-xs md:text-sm ${
+                        isActive
+                        ? 'text-[#FFD700] bg-white/12 border border-white/10 font-semibold shadow-2xs'
+                        : 'text-gray-200 hover:bg-white/8 hover:text-white font-medium'
+                    }`}
+                    >
+                    <Icon size={18} className={isActive ? 'text-[#FFD700]' : 'text-blue-200/80'} />
+                    <span>{item.label}</span>
+                    </Link>
+                );
+                })}
             </nav>
             </div>
+
+            {/* BOTTOM SECTION: EXIT TO KIOSK */}
+            <div className="p-5 border-t border-white/10">
+            <Link
+                href="/"
+                className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg text-xs font-medium text-red-200 bg-red-500/10 border border-red-400/20 hover:bg-red-500/20 hover:text-white transition-colors group"
+            >
+                <LogOut size={16} className="text-red-300 group-hover:text-white transition-colors" />
+                <span>Kembali ke Kiosk</span>
+            </Link>
+            </div>
+
         </aside>
 
-        {/* KONTEN UTAMA */}
+        {/* MAIN CONTENT AREA */}
         <main className="flex-1 overflow-y-auto">
             <div className="p-8 w-full max-w-7xl mx-auto">
             {children}
