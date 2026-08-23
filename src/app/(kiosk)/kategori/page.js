@@ -1,14 +1,38 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAppStore } from '@/store/useAppStore';
 
 export default function KategoriUtama() {
-  const [selectedCategory, setSelectedCategory] = useState('kartun');
+  const router = useRouter();
+  const setSessionData = useAppStore((state) => state.setSessionData);
+  const currentCategory = useAppStore((state) => state.currentSession.category);
+
+  const [selectedCategory, setSelectedCategory] = useState(currentCategory || 'KARTUN 3D');
+
+  const handleSelectCategory = (cat) => {
+    setSelectedCategory(cat);
+    setSessionData({ category: cat });
+  };
+
+  const handleProceed = () => {
+    setSessionData({ category: selectedCategory });
+    router.push('/pilih-tema');
+  };
 
   return (
     <div className="relative min-h-screen w-full bg-[#F9F9F9] p-6 md:p-10 flex flex-col items-center justify-between">
       
+      {/* ===== BACK BUTTON ===== */}
+      <button
+        type="button"
+        onClick={() => router.back()}
+        className="absolute top-6 left-6 bg-white border-4 border-brutal-black px-4 py-2 font-black text-xl shadow-[4px_4px_0_0_#000] hover:-translate-x-1 hover:-translate-y-1 hover:shadow-[6px_6px_0_0_#000] transition-all z-50 flex items-center gap-2 cursor-pointer font-[family-name:var(--font-archivo)]"
+      >
+        ← KEMBALI
+      </button>
+
       {/* ===== HEADER ===== */}
       <div className="flex flex-col items-center mt-4 mb-6 text-center">
         <h1 className="text-4xl md:text-6xl lg:text-7xl font-[family-name:var(--font-archivo)] uppercase tracking-tight leading-none bg-white border-4 md:border-8 border-brutal-black px-6 md:px-10 py-4 shadow-[8px_8px_0_0_#000]">
@@ -26,9 +50,9 @@ export default function KategoriUtama() {
         {/* LEFT CARD: KARTUN 3D */}
         <button
           type="button"
-          onClick={() => setSelectedCategory('kartun')}
+          onClick={() => handleSelectCategory('KARTUN 3D')}
           className={`relative group bg-white border-4 md:border-8 border-brutal-black text-left cursor-pointer transition-all rounded-none overflow-visible flex flex-col ${
-            selectedCategory === 'kartun'
+            selectedCategory === 'KARTUN 3D'
               ? 'shadow-[12px_12px_0_0_#0336FF] border-brutal-blue -translate-y-1'
               : 'shadow-[10px_10px_0_0_#000] hover:-translate-y-2 hover:shadow-[14px_14px_0_0_#000]'
           } active:translate-y-1 active:shadow-[4px_4px_0_0_#000]`}
@@ -54,7 +78,7 @@ export default function KategoriUtama() {
             <h2 className="text-3xl md:text-5xl font-[family-name:var(--font-archivo)] uppercase tracking-tight text-brutal-black">
               KARTUN 3D
             </h2>
-            {selectedCategory === 'kartun' && (
+            {selectedCategory === 'KARTUN 3D' && (
               <span className="bg-brutal-blue text-white text-xs font-[family-name:var(--font-archivo)] uppercase px-3 py-1 border-2 border-brutal-black">
                 SELECTED ✓
               </span>
@@ -65,9 +89,9 @@ export default function KategoriUtama() {
         {/* RIGHT CARD: PROFESI */}
         <button
           type="button"
-          onClick={() => setSelectedCategory('profesi')}
+          onClick={() => handleSelectCategory('PROFESI')}
           className={`relative group bg-white border-4 md:border-8 border-brutal-black text-left cursor-pointer transition-all rounded-none overflow-visible flex flex-col ${
-            selectedCategory === 'profesi'
+            selectedCategory === 'PROFESI'
               ? 'shadow-[12px_12px_0_0_#0336FF] border-brutal-blue -translate-y-1'
               : 'shadow-[10px_10px_0_0_#000] hover:-translate-y-2 hover:shadow-[14px_14px_0_0_#000]'
           } active:translate-y-1 active:shadow-[4px_4px_0_0_#000]`}
@@ -95,7 +119,7 @@ export default function KategoriUtama() {
             <h2 className="text-3xl md:text-5xl font-[family-name:var(--font-archivo)] uppercase tracking-tight text-brutal-black">
               PROFESI
             </h2>
-            {selectedCategory === 'profesi' && (
+            {selectedCategory === 'PROFESI' && (
               <span className="bg-brutal-blue text-white text-xs font-[family-name:var(--font-archivo)] uppercase px-3 py-1 border-2 border-brutal-black">
                 SELECTED ✓
               </span>
@@ -107,12 +131,13 @@ export default function KategoriUtama() {
 
       {/* ===== ACTION BUTTON ===== */}
       <div className="w-full max-w-xl my-6 flex justify-center">
-        <Link
-          href="/pilih-tema"
-          className="block w-full text-center bg-brutal-blue text-white text-xl md:text-3xl font-[family-name:var(--font-archivo)] uppercase tracking-wide py-5 border-4 md:border-8 border-brutal-black shadow-[8px_8px_0_0_#000] hover:translate-y-1 hover:shadow-[4px_4px_0_0_#000] active:translate-y-2 active:shadow-[2px_2px_0_0_#000] transition-all rounded-none"
+        <button
+          type="button"
+          onClick={handleProceed}
+          className="block w-full text-center bg-brutal-blue text-white text-xl md:text-3xl font-[family-name:var(--font-archivo)] uppercase tracking-wide py-5 border-4 md:border-8 border-brutal-black shadow-[8px_8px_0_0_#000] hover:translate-y-1 hover:shadow-[4px_4px_0_0_#000] active:translate-y-2 active:shadow-[2px_2px_0_0_#000] transition-all rounded-none cursor-pointer"
         >
           LANJUTKAN KE TEMA →
-        </Link>
+        </button>
       </div>
 
     </div>

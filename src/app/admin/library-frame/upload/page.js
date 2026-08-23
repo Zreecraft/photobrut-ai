@@ -1,11 +1,24 @@
   'use client';
 
   import { useState } from 'react';
+  import { useRouter } from 'next/navigation';
   import { Save, UploadCloud, Image as ImageIcon, Layers } from 'lucide-react';
+  import { useAppStore } from '@/store/useAppStore';
 
   export default function UploadFrameWorkspace() {
+    const router = useRouter();
+    const addFrame = useAppStore((state) => state.addFrame);
     const [frameName, setFrameName] = useState('');
     const [resolution, setResolution] = useState('1080x1920');
+
+    const handleSave = () => {
+      addFrame({
+        name: frameName || 'Frame Template Baru',
+        url: '',
+        isActive: true,
+      });
+      router.push('/admin/library-frame');
+    };
 
     return (
       <div>
@@ -131,6 +144,7 @@
             {/* Action Button: Directly below preview box */}
             <button
               type="button"
+              onClick={handleSave}
               className="w-full bg-[#0024C1] text-white py-2.5 text-xs md:text-sm font-semibold rounded-lg shadow-2xs hover:bg-blue-800 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Save size={16} />
