@@ -1,114 +1,208 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 
-export const useAppStore = create((set, get) => ({
-  // Admin Data
-  frames: [
-    { id: '1', name: 'Frame Vertical Neon 9:16', url: '/frames/frame1.png', isActive: true },
-    { id: '2', name: 'Frame Retro Cyber 16:9', url: '/frames/frame2.png', isActive: true },
-    { id: '3', name: 'Frame Minimalist White 1:1', url: '/frames/frame3.png', isActive: false },
-    { id: '4', name: 'Frame Classic Photo 9:16', url: '/frames/frame4.png', isActive: true },
-  ],
-  themes: [
-    { id: '1', category: 'KARTUN 3D', name: 'GHIBLI', prompt: 'Studio Ghibli anime style, vibrant colors', isActive: true },
-    { id: '2', category: 'KARTUN 3D', name: 'KOMIK', prompt: 'Monochrome comic book style, high contrast', isActive: true },
-    { id: '3', category: 'KARTUN 3D', name: 'PIXAR', prompt: '3D animation movie render style, cute face', isActive: true },
-    { id: '4', category: 'KARTUN 3D', name: 'PIXEL', prompt: '8-bit retro gaming arcade pixel art', isActive: true },
-    { id: '5', category: 'PROFESI', name: 'ASTRONAUT', prompt: 'Futuristic space astronaut in cosmic nebula', isActive: true },
-    { id: '6', category: 'PROFESI', name: 'DOKTER', prompt: 'Medical doctor in modern hospital lab coat', isActive: true },
-    { id: '7', category: 'PROFESI', name: 'PILOT', prompt: 'Airline pilot captain in cockpit uniform', isActive: true },
-    { id: '8', category: 'PROFESI', name: 'PEMBALAP', prompt: 'Formula racing driver in sleek suit', isActive: true },
-  ],
-  history: [
-    { id: 'h1', visitorName: 'Budi Santoso', themeName: 'GHIBLI', category: 'KARTUN 3D', timestamp: '14:32 WIB' },
-    { id: 'h2', visitorName: 'Siti Rahma', themeName: 'ASTRONAUT', category: 'PROFESI', timestamp: '14:15 WIB' },
-    { id: 'h3', visitorName: 'Andi Pratama', themeName: 'PIXAR', category: 'KARTUN 3D', timestamp: '13:50 WIB' },
-    { id: 'h4', visitorName: 'Rina Wijaya', themeName: 'DOKTER', category: 'PROFESI', timestamp: '13:20 WIB' },
-  ],
+export const useAppStore = create(
+  persist(
+    (set, get) => ({
+      // Admin Data (Empty by default as requested)
+      frames: [],
+      themes: [],
+      history: [],
 
-  // Kiosk Session Data (Temporary)
-  currentSession: {
-    category: '',
-    theme: '',
-    visitorName: '',
-    faceMode: 'asli',
-    capturedImage: null,
-  },
-
-  // Actions
-  addFrame: (frame) =>
-    set((state) => ({
-      frames: [
-        ...state.frames,
-        {
-          id: Date.now().toString(),
-          name: typeof frame === 'string' ? frame : (frame.name || 'Frame Baru'),
-          url: (typeof frame === 'object' && frame.url) || '',
-          isActive: typeof frame === 'object' && frame.isActive !== undefined ? frame.isActive : true,
-        },
-      ],
-    })),
-
-  toggleFrameStatus: (id) =>
-    set((state) => ({
-      frames: state.frames.map((f) =>
-        f.id === id ? { ...f, isActive: !f.isActive } : f
-      ),
-    })),
-
-  addTheme: (themeData) =>
-    set((state) => ({
-      themes: [
-        ...state.themes,
-        {
-          id: Date.now().toString(),
-          category: themeData.category || 'KARTUN 3D',
-          name: themeData.name || 'STYLE BARU',
-          prompt: themeData.prompt || '',
-          isActive: themeData.isActive !== undefined ? themeData.isActive : true,
-        },
-      ],
-    })),
-
-  toggleThemeStatus: (id) =>
-    set((state) => ({
-      themes: state.themes.map((t) =>
-        t.id === id ? { ...t, isActive: !t.isActive } : t
-      ),
-    })),
-
-  addHistoryRecord: (sessionOverride) =>
-    set((state) => {
-      const session = sessionOverride || state.currentSession;
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
-      const newRecord = {
-        id: Date.now().toString(),
-        visitorName: session.visitorName || 'Pengunjung Anonim',
-        themeName: session.theme || 'Default',
-        category: session.category || 'KARTUN 3D',
-        timestamp: timeStr,
-      };
-      return {
-        history: [newRecord, ...state.history],
-      };
-    }),
-
-  setSessionData: (data) =>
-    set((state) => ({
-      currentSession: {
-        ...state.currentSession,
-        ...data,
-      },
-    })),
-
-  clearSession: () =>
-    set({
+      // Kiosk Session Data (Temporary)
       currentSession: {
         category: '',
         theme: '',
         visitorName: '',
-        faceMode: '',
+        faceMode: 'asli',
+        filterMode: 'normal',
         capturedImage: null,
+        capturedImages: [],
+        cutCount: 1,
+        frameUrl: '',
+        finalResultImage: null,
       },
+
+      // Actions for Frames
+      addFrame: (frame) =>
+        set((state) => ({
+          frames: [
+            ...state.frames,
+            {
+              id: Date.now().toString(),
+              name: typeof frame === 'string' ? frame : (frame.name || 'Frame Baru'),
+              url: (typeof frame === 'object' && frame.url) || '',
+              category: (typeof frame === 'object' && frame.category) || 'KARTUN 3D',
+              cutCount: (typeof frame === 'object' && frame.cutCount) ? Number(frame.cutCount) : 1,
+              layoutStyle: (typeof frame === 'object' && frame.layoutStyle) || 'single',
+              margin: (typeof frame === 'object' && frame.margin !== undefined) ? Number(frame.margin) : 0,
+              marginSide: (typeof frame === 'object' && frame.marginSide !== undefined) ? Number(frame.marginSide) : 0,
+              gap: (typeof frame === 'object' && frame.gap !== undefined) ? Number(frame.gap) : 16,
+              gapX: (typeof frame === 'object' && frame.gapX !== undefined) ? Number(frame.gapX) : 16,
+              isActive: typeof frame === 'object' && frame.isActive !== undefined ? frame.isActive : true,
+            },
+          ],
+        })),
+
+      updateFrame: (id, updatedData) =>
+        set((state) => ({
+          frames: state.frames.map((f) =>
+            f.id === id ? { ...f, ...updatedData } : f
+          ),
+        })),
+
+      deleteFrame: (id) =>
+        set((state) => ({
+          frames: state.frames.filter((f) => f.id !== id),
+        })),
+
+      toggleFrameStatus: (id) =>
+        set((state) => ({
+          frames: state.frames.map((f) =>
+            f.id === id ? { ...f, isActive: !f.isActive } : f
+          ),
+        })),
+
+      // Actions for Themes
+      addTheme: (themeData) =>
+        set((state) => ({
+          themes: [
+            ...state.themes,
+            {
+              id: Date.now().toString(),
+              category: themeData.category || 'KARTUN 3D',
+              name: themeData.name || 'STYLE BARU',
+              prompt: themeData.prompt || '',
+              url: themeData.url || '',
+              cutCount: themeData.cutCount ? Number(themeData.cutCount) : 1,
+              isActive: themeData.isActive !== undefined ? themeData.isActive : true,
+            },
+          ],
+        })),
+
+      updateTheme: (id, updatedData) =>
+        set((state) => ({
+          themes: state.themes.map((t) =>
+            t.id === id ? { ...t, ...updatedData } : t
+          ),
+        })),
+
+      deleteTheme: (id) =>
+        set((state) => ({
+          themes: state.themes.filter((t) => t.id !== id),
+        })),
+
+      toggleThemeStatus: (id) =>
+        set((state) => ({
+          themes: state.themes.map((t) =>
+            t.id === id ? { ...t, isActive: !t.isActive } : t
+          ),
+        })),
+
+      // Actions for History
+      addHistoryRecord: (sessionOverride) =>
+        set((state) => {
+          const session = sessionOverride || state.currentSession;
+          const now = new Date();
+          const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
+          const newRecord = {
+            id: Date.now().toString(),
+            visitorName: session.visitorName || 'Pengunjung Anonim',
+            themeName: session.theme || 'Default',
+            category: session.category || 'KARTUN 3D',
+            timestamp: timeStr,
+            imageUrl: session.finalResultImage || session.capturedImage || (session.capturedImages && session.capturedImages[0]) || '',
+          };
+          return {
+            history: [newRecord, ...state.history],
+          };
+        }),
+
+      deleteHistoryRecord: (id) =>
+        set((state) => ({
+          history: state.history.filter((h) => h.id !== id),
+        })),
+
+      clearHistory: () =>
+        set({ history: [] }),
+
+      // Actions for Session
+      setSessionData: (data) =>
+        set((state) => ({
+          currentSession: {
+            ...state.currentSession,
+            ...data,
+          },
+        })),
+
+      clearSession: () =>
+        set({
+          currentSession: {
+            category: '',
+            theme: '',
+            visitorName: '',
+            faceMode: 'asli',
+            filterMode: 'normal',
+            capturedImage: null,
+            capturedImages: [],
+            cutCount: 1,
+            frameUrl: '',
+            finalResultImage: null,
+          },
+        }),
     }),
-}));
+    {
+      name: 'photobrut_ai_storage',
+      storage: createJSONStorage(() => ({
+        getItem: (name) => {
+          if (typeof window === 'undefined') return null;
+          try {
+            return localStorage.getItem(name);
+          } catch {
+            return null;
+          }
+        },
+        setItem: (name, value) => {
+          if (typeof window === 'undefined') return;
+          try {
+            localStorage.setItem(name, value);
+          } catch (e) {
+            console.warn('Storage quota exceeded, safely pruning history:', e);
+            try {
+              const data = JSON.parse(value);
+              if (data?.state) {
+                if (Array.isArray(data.state.history)) {
+                  data.state.history = data.state.history.slice(0, 3);
+                }
+                if (data.state.currentSession) {
+                  data.state.currentSession.capturedImages = [];
+                }
+                localStorage.setItem(name, JSON.stringify(data));
+              }
+            } catch (err) {
+              // Ignore to prevent breaking the application
+            }
+          }
+        },
+        removeItem: (name) => {
+          if (typeof window === 'undefined') return;
+          try {
+            localStorage.removeItem(name);
+          } catch {}
+        },
+      })),
+      partialize: (state) => ({
+        frames: state.frames,
+        themes: state.themes,
+        history: state.history.slice(0, 10),
+        currentSession: {
+          ...state.currentSession,
+          capturedImages: [],
+        },
+      }),
+    }
+  )
+);
+
+
+

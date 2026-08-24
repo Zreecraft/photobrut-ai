@@ -11,6 +11,7 @@ export default function IdentitasPage() {
 
   const [visitorName, setVisitorName] = useState(currentSession.visitorName || '');
   const [faceMode, setFaceMode] = useState(currentSession.faceMode || 'asli');
+  const [filterMode, setFilterMode] = useState(currentSession.filterMode || 'normal');
   const [error, setError] = useState(false);
 
   const handleNext = () => {
@@ -22,6 +23,7 @@ export default function IdentitasPage() {
     setSessionData({
       visitorName: visitorName.trim(),
       faceMode,
+      filterMode,
     });
     router.push('/capture');
   };
@@ -159,6 +161,48 @@ export default function IdentitasPage() {
                 </div>
               )}
             </button>
+          </div>
+        </div>
+
+        {/* ---- FILTER WARNA FOTO SECTION ---- */}
+        <div>
+          <h2 className="text-xl md:text-2xl font-[family-name:var(--font-archivo)] uppercase mb-4 tracking-wide flex items-center gap-3">
+            <span className="w-1.5 h-6 bg-brutal-yellow inline-block" />
+            FILTER WARNA FOTO
+          </h2>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { id: 'normal', name: 'COLOR ASLI', desc: 'Full Color Standard' },
+              { id: 'monochrome', name: 'HITAM PUTIH', desc: 'Classic B&W' },
+              { id: 'sepia', name: 'SEPIA VINTAGE', desc: 'Warm Classic Tone' },
+              { id: 'vintage', name: 'SOFT RETRO', desc: 'High Contrast Glow' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilterMode(f.id)}
+                className={`p-4 border-4 border-brutal-black text-left transition-all cursor-pointer rounded-none relative flex flex-col justify-between ${
+                  filterMode === f.id
+                    ? 'bg-brutal-yellow text-brutal-black shadow-[6px_6px_0_0_#000] -translate-y-1'
+                    : 'bg-white text-brutal-black shadow-[4px_4px_0_0_#000] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_0_#000]'
+                }`}
+              >
+                {filterMode === f.id && (
+                  <div className="absolute top-2 right-2 bg-brutal-black text-brutal-yellow text-[9px] font-black px-1.5 py-0.5 uppercase">
+                    ACTIVE ✓
+                  </div>
+                )}
+                <div>
+                  <h4 className="font-black text-base md:text-lg font-[family-name:var(--font-archivo)] uppercase leading-tight">
+                    {f.name}
+                  </h4>
+                  <p className="text-[11px] font-bold text-gray-600 uppercase mt-1">
+                    {f.desc}
+                  </p>
+                </div>
+              </button>
+            ))}
           </div>
         </div>
       </div>

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Save, Sliders, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { Save, Sliders, Sparkles, Image as ImageIcon, Loader2, RefreshCw } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 
 export default function CreationWorkshop() {
@@ -12,15 +12,97 @@ export default function CreationWorkshop() {
   const [category, setCategory] = useState('KARTUN 3D');
   const [themeName, setThemeName] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [model, setModel] = useState('photobrut-v1');
   const [creativity, setCreativity] = useState(0.75);
   const [steps, setSteps] = useState(30);
   const [denoiser, setDenoiser] = useState(0.5);
 
+  // Generation state
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState('');
+
+  const handleGenerate = () => {
+    setIsGenerating(true);
+    setGenProgress(10);
+
+    const interval = setInterval(() => {
+      setGenProgress((prev) => {
+        if (prev >= 90) {
+          clearInterval(interval);
+          return 90;
+        }
+        return prev + 25;
+      });
+    }, 250);
+
+    setTimeout(() => {
+      clearInterval(interval);
+      setGenProgress(100);
+
+      // Procedurally generate a high-res AI preview canvas
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+
+      if (ctx) {
+        // Gradient background based on category
+        const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
+        if (category === 'KARTUN 3D') {
+          grad.addColorStop(0, '#0336FF');
+          grad.addColorStop(0.5, '#7000FF');
+          grad.addColorStop(1, '#FF007A');
+        } else {
+          grad.addColorStop(0, '#0024C1');
+          grad.addColorStop(0.5, '#FFD000');
+          grad.addColorStop(1, '#111827');
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 1024);
+
+        // Pattern overlays
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        for (let i = 0; i < 1024; i += 64) {
+          for (let j = 0; j < 1024; j += 64) {
+            if ((i + j) % 128 === 0) {
+              ctx.beginPath();
+              ctx.arc(i + 32, j + 32, 16, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Neo-brutalist center badge
+        ctx.fillStyle = '#FFD000';
+        ctx.fillRect(112, 380, 800, 264);
+        ctx.lineWidth = 12;
+        ctx.strokeStyle = '#000000';
+        ctx.strokeRect(112, 380, 800, 264);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'black 54px sans-serif';
+        const titleText = (themeName || category).toUpperCase();
+        ctx.fillText(titleText, 150, 480);
+
+        ctx.font = 'bold 28px monospace';
+        const pText = prompt ? `PROMPT: ${prompt.slice(0, 45)}...` : `MODEL: ${model.toUpperCase()}`;
+        ctx.fillText(pText, 150, 560);
+
+        const generatedData = canvas.toDataURL('image/png');
+        setPreviewUrl(generatedData);
+      }
+
+      setIsGenerating(false);
+    }, 1500);
+  };
+
   const handleSave = () => {
     addTheme({
       category: category,
-      name: themeName.trim() ? themeName.trim().toUpperCase() : 'STYLE BARU',
+      name: themeName.trim() ? themeName.trim().toUpperCase() : 'STYLE AI BARU',
       prompt: prompt.trim() || 'Custom AI Visual Style',
+      url: previewUrl,
       isActive: true,
     });
     router.push('/admin/photo-ai');
@@ -59,7 +141,7 @@ export default function CreationWorkshop() {
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full p-2 text-xs font-normal border border-gray-200 rounded-lg bg-gray-50/50 focus:bg-white focus:outline-none focus:border-[#0024C1] transition-colors cursor-pointer font-semibold text-gray-800"
+              className="w-full p-2 text-xs border border-gray-200 rounded-lg bg-gray-50/50 focus:bg-white focus:outline-none focus:border-[#0024C1] transition-colors cursor-pointer font-semibold text-gray-800"
             >
               <option value="KARTUN 3D">KARTUN 3D</option>
               <option value="PROFESI">PROFESI</option>
@@ -85,7 +167,11 @@ export default function CreationWorkshop() {
             <label className="block text-xs font-medium text-gray-600 mb-1">
               Model Selection
             </label>
-            <select className="w-full p-2 text-xs font-normal border border-gray-200 rounded-lg bg-gray-50/50 focus:bg-white focus:outline-none focus:border-[#0024C1] transition-colors cursor-pointer">
+            <select
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              className="w-full p-2 text-xs border border-gray-200 rounded-lg bg-gray-50/50 focus:bg-white focus:outline-none focus:border-[#0024C1] transition-colors cursor-pointer"
+            >
               <option value="photobrut-v1">PHOTOBRUT AI v1.0 (XL SDXL)</option>
               <option value="anime-ghibli">GHIBLI TOON v2.4</option>
               <option value="3d-comic">3D COMIC RENDER v3.1</option>
@@ -169,43 +255,80 @@ export default function CreationWorkshop() {
             <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
               <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
                 <Sparkles size={16} className="text-[#0024C1]" />
-                Test Preview
+                Test Preview Workspace
               </h2>
               <div className="flex items-center gap-2">
                 <span className="bg-gray-100 text-gray-600 text-[10px] font-medium px-2 py-0.5 rounded">
                   1024x1024
                 </span>
-                <span className="bg-gray-100 text-gray-600 text-[10px] font-medium px-2 py-0.5 rounded">
-                  Seed: -1
+                <span className="bg-blue-50 text-[#0024C1] text-[10px] font-medium px-2 py-0.5 rounded font-mono">
+                  {model}
                 </span>
               </div>
             </div>
 
             {/* Preview Box */}
-            <div className="bg-gray-50 border border-gray-200/80 rounded-lg h-[52vh] relative flex items-center justify-center overflow-hidden mb-3">
-              <div className="text-center p-6 flex flex-col items-center">
-                <ImageIcon size={40} className="text-gray-300 mb-2" />
-                <span className="text-xs text-gray-400 font-medium">
-                  [ AI Generation Preview Ready ]
-                </span>
-              </div>
+            <div className="bg-gray-900 border border-gray-200/80 rounded-lg h-[48vh] relative flex items-center justify-center overflow-hidden mb-3 p-4">
+              {isGenerating ? (
+                <div className="text-center p-6 flex flex-col items-center justify-center text-white space-y-3">
+                  <Loader2 size={36} className="animate-spin text-[#0024C1]" />
+                  <p className="text-xs font-bold uppercase tracking-wider">
+                    Generative AI Rendering... {genProgress}%
+                  </p>
+                  <div className="w-48 h-2 bg-gray-800 rounded-full overflow-hidden border border-gray-700">
+                    <div
+                      className="h-full bg-gradient-to-r from-blue-600 to-yellow-400 transition-all duration-200"
+                      style={{ width: `${genProgress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt="Generated AI Preview"
+                  className="max-h-full max-w-full object-contain rounded"
+                />
+              ) : (
+                <div className="text-center p-6 flex flex-col items-center text-gray-400">
+                  <ImageIcon size={44} className="text-gray-600 mb-2" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-300">
+                    [ AI Generation Preview Ready ]
+                  </span>
+                  <p className="text-[11px] text-gray-500 mt-1 max-w-xs">
+                    Klik tombol "Generate Preview" di bawah untuk merender visual AI secara langsung.
+                  </p>
+                </div>
+              )}
 
-              {/* Absolute Badge */}
-              <div className="absolute bottom-2.5 left-2.5 bg-gray-900/80 text-white text-[10px] font-medium px-2 py-0.5 rounded backdrop-blur-2xs">
-                Preview Ready
+              {/* Absolute Status Badge */}
+              <div className="absolute bottom-2.5 left-2.5 bg-black/80 text-white text-[10px] font-medium px-2.5 py-1 rounded backdrop-blur-2xs border border-white/10">
+                {isGenerating ? `Processing ${genProgress}%` : (previewUrl ? 'Generated 1024x1024' : 'Awaiting Generation')}
               </div>
             </div>
           </div>
 
-          {/* Action Button: Directly below preview box */}
-          <button
-            type="button"
-            onClick={handleSave}
-            className="w-full bg-[#0024C1] text-white py-2.5 text-xs md:text-sm font-semibold rounded-lg shadow-2xs hover:bg-blue-800 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Save size={16} />
-            <span>Simpan Style</span>
-          </button>
+          {/* Action Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={isGenerating}
+              className="w-full bg-brutal-yellow text-brutal-black py-2.5 text-xs md:text-sm font-black rounded-lg shadow-2xs hover:bg-yellow-400 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 border border-brutal-black"
+            >
+              {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+              <span>{previewUrl ? 'Re-Generate Preview' : 'Generate Preview'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isGenerating}
+              className="w-full bg-[#0024C1] text-white py-2.5 text-xs md:text-sm font-bold rounded-lg shadow-2xs hover:bg-blue-800 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Save size={16} />
+              <span>Simpan Ke Style Library</span>
+            </button>
+          </div>
         </div>
 
       </div>

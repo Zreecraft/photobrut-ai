@@ -1,34 +1,57 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Printer } from 'lucide-react';
+import { Printer, Clock } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
+import { QRCodeCanvas } from 'qrcode.react';  
 
 export default function HasilPage() {
   const router = useRouter();
   const currentSession = useAppStore((state) => state.currentSession);
-  const addHistoryRecord = useAppStore((state) => state.addHistoryRecord);
+  const history = useAppStore((state) => state.history);
   const clearSession = useAppStore((state) => state.clearSession);
 
-  const hasAddedRef = useRef(false);
+  const [autoResetTimer, setAutoResetTimer] = useState(60);
+  const [sessionStorageImage, setSessionStorageImage] = useState(null);
 
   useEffect(() => {
-    if (!hasAddedRef.current) {
-      hasAddedRef.current = true;
-      addHistoryRecord();
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = sessionStorage.getItem('photobrut_last_result');
+        if (stored) setSessionStorageImage(stored);
+      } catch (e) {}
     }
-  }, [addHistoryRecord]);
+  }, []);
+
+  const resultImage =
+    currentSession.finalResultImage ||
+    sessionStorageImage ||
+    currentSession.capturedImage ||
+    (currentSession.capturedImages && currentSession.capturedImages[0]) ||
+    (history.length > 0 ? history[0].imageUrl : null);
 
   const handleFinish = () => {
     clearSession();
     router.push('/');
   };
 
+  // 60-Second Auto Reset Timer for Kiosk Idle Safety
+  useEffect(() => {
+    if (autoResetTimer > 0) {
+      const timer = setTimeout(() => {
+        setAutoResetTimer((prev) => prev - 1);
+      }, 1000);
+      return () => clearTimeout(timer);
+    } else if (autoResetTimer === 0) {
+      handleFinish();
+    }
+  }, [autoResetTimer]);
+
   const handlePrint = () => {
-    // 1. Programmatically trigger download of captured image or fallback graphic
+    // 1. Programmatically trigger download of final result image or fallback graphic
     const imageToDownload =
-      currentSession.capturedImage ||
+      resultImage ||
       'data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200" viewBox="0 0 800 1200"><rect width="800" height="1200" fill="%230336FF"/><text x="400" y="600" fill="white" font-size="48" font-family="sans-serif" text-anchor="middle">PHOTOBRUT AI RESULT</text></svg>';
 
     const downloadLink = document.createElement('a');
@@ -47,6 +70,12 @@ export default function HasilPage() {
   return (
     <div className="relative min-h-screen w-full bg-brutal-grey flex flex-col items-center justify-center p-6 md:p-10">
 
+      {/* ===== TOP AUTO-RESET TIMER BADGE ===== */}
+      <div className="absolute top-4 right-4 md:top-6 md:right-6 bg-brutal-black text-white px-4 py-2 border-2 border-brutal-black shadow-[4px_4px_0_0_#FFD000] flex items-center gap-2 text-xs md:text-sm font-[family-name:var(--font-archivo)] uppercase font-bold z-50">
+        <Clock className="w-4 h-4 text-brutal-yellow animate-pulse" />
+        <span>AUTO-RESET: {autoResetTimer}S</span>
+      </div>
+
       {/* ===== MAIN CONTENT - Side by Side ===== */}
       <div className="w-full max-w-6xl flex flex-col md:flex-row gap-6 md:gap-8 flex-1 items-stretch py-4">
 
@@ -62,44 +91,35 @@ export default function HasilPage() {
             {/* Inner frame */}
             <div className="w-full h-full min-h-[350px] md:min-h-[450px] border-4 border-brutal-black bg-brutal-grey flex items-center justify-center relative overflow-hidden flex-1">
               {/* PHOTOBRUT watermark */}
-              <div className="absolute top-3 left-3 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <div className="absolute top-3 left-3 text-[10px] font-mono uppercase tracking-wider text-gray-400 z-10">
                 PHOTOBRUT // {currentSession.visitorName || 'GUEST'}
               </div>
-              <div className="absolute bottom-3 left-3 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <div className="absolute bottom-3 left-3 text-[10px] font-mono uppercase tracking-wider text-gray-400 z-10">
                 TEMA: {currentSession.theme || 'CUSTOM'}
               </div>
 
-              {/* Captured Image or Placeholder abstract art */}
-              {currentSession.capturedImage ? (
+              {/* Final Composition Image or Fallback */}
+              {resultImage ? (
                 <img
-                  src={currentSession.capturedImage}
-                  alt="Hasil Capture Visitor"
-                  className="w-full h-full object-cover"
+                  src={resultImage}
+                  alt="Hasil Composition Visitor"
+                  className="w-full h-full object-contain"
                 />
               ) : (
                 <div className="relative w-4/5 h-4/5 flex items-center justify-center">
-                  {/* Blue triangle shapes */}
                   <div className="absolute w-40 h-40 bg-brutal-blue rotate-12 -top-4 -left-4 opacity-80" />
                   <div className="absolute w-32 h-32 bg-brutal-blue -rotate-6 bottom-8 right-4 opacity-70" />
                   <div className="absolute w-24 h-24 bg-brutal-blue rotate-45 top-12 right-12 opacity-60" />
-
-                  {/* Black circle */}
                   <div className="absolute w-36 h-36 bg-brutal-black rounded-full bottom-4 left-8" />
-
-                  {/* Diagonal lines */}
                   <div className="absolute w-full h-1 bg-brutal-black rotate-[30deg] top-1/3" />
                   <div className="absolute w-full h-1.5 bg-brutal-black -rotate-[20deg] top-1/2" />
                   <div className="absolute w-3/4 h-0.5 bg-brutal-black rotate-[60deg] bottom-1/3" />
-
-                  {/* Grid pattern overlay */}
                   <div className="absolute top-2 right-2 w-20 h-20 opacity-20">
                     <div className="w-full h-full" style={{
                       backgroundImage: 'linear-gradient(#000 1px, transparent 1px), linear-gradient(90deg, #000 1px, transparent 1px)',
                       backgroundSize: '8px 8px'
                     }} />
                   </div>
-
-                  {/* Small decorative chevrons */}
                   <div className="absolute bottom-2 right-2 flex flex-col gap-0.5 opacity-40">
                     <div className="text-brutal-blue text-lg font-bold">▼</div>
                     <div className="text-brutal-blue text-lg font-bold">▼</div>
@@ -137,33 +157,23 @@ export default function HasilPage() {
               <div className="w-2 h-2 bg-brutal-black" />
             </div>
 
-            {/* QR Placeholder */}
-            <div className="w-40 h-40 md:w-48 md:h-48 bg-white border-4 border-brutal-black flex items-center justify-center mb-4 relative">
-              {/* Fake QR pattern */}
-              <div className="grid grid-cols-8 grid-rows-8 gap-[2px] w-3/4 h-3/4">
-                {Array.from({ length: 64 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className={`aspect-square ${
-                      (i < 24 && (i % 8 < 3 || (i < 3))) ||
-                      (i > 39 && i % 8 < 3) ||
-                      (i < 24 && i % 8 > 4) ||
-                      (i % 3 === 0)
-                        ? 'bg-brutal-black'
-                        : 'bg-white'
-                    }`}
-                  />
-                ))}
-              </div>
+            {/* QR Code */}
+            <div className="w-40 h-40 md:w-48 md:h-48 bg-white border-4 border-brutal-black flex items-center justify-center mb-4 relative p-2">
+              <QRCodeCanvas 
+                value={`https://photobrut-ai.com/download/${(currentSession.visitorName || 'guest').toLowerCase().replace(/\s+/g, '-')}`}
+                size={140}
+                bgColor={"#ffffff"}
+                fgColor={"#000000"}
+              />
 
               {/* Corner markers */}
-              <div className="absolute top-1 left-1 w-6 h-6 border-3 border-brutal-black bg-white flex items-center justify-center">
+              <div className="absolute top-1 left-1 w-6 h-6 border-3 border-brutal-black bg-white flex items-center justify-center pointer-events-none">
                 <div className="w-2 h-2 bg-brutal-black" />
               </div>
-              <div className="absolute top-1 right-1 w-6 h-6 border-3 border-brutal-black bg-white flex items-center justify-center">
+              <div className="absolute top-1 right-1 w-6 h-6 border-3 border-brutal-black bg-white flex items-center justify-center pointer-events-none">
                 <div className="w-2 h-2 bg-brutal-black" />
               </div>
-              <div className="absolute bottom-1 left-1 w-6 h-6 border-3 border-brutal-black bg-white flex items-center justify-center">
+              <div className="absolute bottom-1 left-1 w-6 h-6 border-3 border-brutal-black bg-white flex items-center justify-center pointer-events-none">
                 <div className="w-2 h-2 bg-brutal-black" />
               </div>
             </div>
