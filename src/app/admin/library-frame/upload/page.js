@@ -26,7 +26,31 @@ export default function UploadFrameWorkspace() {
       setFileName(file.name);
       const reader = new FileReader();
       reader.onload = (event) => {
-        setFrameUrl(event.target?.result || '');
+        const rawDataUrl = event.target?.result || '';
+        const img = new Image();
+        img.onload = () => {
+          // Compress PNG dimensions to max 1080px to save storage quota
+          const maxDim = 1080;
+          let width = img.naturalWidth || img.width;
+          let height = img.naturalHeight || img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/png');
+          setFrameUrl(compressedDataUrl);
+        };
+        img.src = rawDataUrl;
       };
       reader.readAsDataURL(file);
     }

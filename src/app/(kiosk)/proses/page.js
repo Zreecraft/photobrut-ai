@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/store/useAppStore';
 import { detectPngHoles } from '@/utils/frameDetector';
+import { uploadResultImage, saveSessionRecord } from '@/app/lib/supabase';
 
 export default function ProsesPage() {
   const router = useRouter();
@@ -204,19 +205,39 @@ export default function ProsesPage() {
     // Reset filter for frame overlay layer
     ctx.filter = 'none';
 
-    const finishProcess = (finalImage) => {
+    const finishProcess = async (finalImage) => {
       const latestSession = useAppStore.getState().currentSession;
+      
+      // Upload to Supabase Storage bucket (if available)
+      const uploadedUrl = await uploadResultImage(finalImage, latestSession.visitorName);
+      const activeImageUrl = uploadedUrl || finalImage;
+
+      // Save database record and get record ID for QR code
+      const recordId = await saveSessionRecord({
+        ...latestSession,
+        finalResultImage: activeImageUrl,
+      });
+
       const updatedSession = {
         ...latestSession,
-        finalResultImage: finalImage,
+        finalResultImage: activeImageUrl,
+        recordId: recordId,
       };
-      setSessionData({ finalResultImage: finalImage });
+
+      setSessionData({
+        finalResultImage: activeImageUrl,
+        recordId: recordId,
+      });
+
       addHistoryRecord(updatedSession);
+
       if (typeof window !== 'undefined') {
         try {
-          sessionStorage.setItem('photobrut_last_result', finalImage);
+          sessionStorage.setItem('photobrut_last_result', activeImageUrl);
+          sessionStorage.setItem('photobrut_last_record_id', recordId);
         } catch (e) {}
       }
+
       setProgress(100);
       setTimeout(() => router.push('/hasil'), 500);
     };

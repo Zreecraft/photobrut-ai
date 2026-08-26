@@ -21,6 +21,7 @@ export const useAppStore = create(
         cutCount: 1,
         frameUrl: '',
         finalResultImage: null,
+        recordId: null,
       },
 
       // Actions for Frames
@@ -148,6 +149,7 @@ export const useAppStore = create(
             cutCount: 1,
             frameUrl: '',
             finalResultImage: null,
+            recordId: null,
           },
         }),
     }),
@@ -157,7 +159,31 @@ export const useAppStore = create(
         getItem: (name) => {
           if (typeof window === 'undefined') return null;
           try {
-            return localStorage.getItem(name);
+            const raw = localStorage.getItem(name);
+            const backupFramesRaw = localStorage.getItem('photobrut_frames_v2');
+            let backupFrames = [];
+            if (backupFramesRaw) {
+              try { backupFrames = JSON.parse(backupFramesRaw); } catch(e) {}
+            }
+
+            if (!raw && backupFrames.length > 0) {
+              return JSON.stringify({ state: { frames: backupFrames, themes: [], history: [], currentSession: {} } });
+            }
+
+            if (raw && backupFrames.length > 0) {
+              try {
+                const parsed = JSON.parse(raw);
+                if (parsed?.state) {
+                  const existingIds = new Set((parsed.state.frames || []).map((f) => f.id));
+                  const missingFrames = backupFrames.filter((bf) => !existingIds.has(bf.id));
+                  if (missingFrames.length > 0) {
+                    parsed.state.frames = [...(parsed.state.frames || []), ...missingFrames];
+                  }
+                  return JSON.stringify(parsed);
+                }
+              } catch (e) {}
+            }
+            return raw;
           } catch {
             return null;
           }
@@ -165,23 +191,26 @@ export const useAppStore = create(
         setItem: (name, value) => {
           if (typeof window === 'undefined') return;
           try {
+            const data = JSON.parse(value);
+            if (data?.state?.frames && Array.isArray(data.state.frames) && data.state.frames.length > 0) {
+              try {
+                localStorage.setItem('photobrut_frames_v2', JSON.stringify(data.state.frames));
+              } catch (e) {}
+            }
             localStorage.setItem(name, value);
           } catch (e) {
-            console.warn('Storage quota exceeded, safely pruning history:', e);
             try {
               const data = JSON.parse(value);
               if (data?.state) {
-                if (Array.isArray(data.state.history)) {
-                  data.state.history = data.state.history.slice(0, 3);
-                }
-                if (data.state.currentSession) {
-                  data.state.currentSession.capturedImages = [];
+                data.state.history = [];
+                if (data.state.frames && Array.isArray(data.state.frames)) {
+                  try {
+                    localStorage.setItem('photobrut_frames_v2', JSON.stringify(data.state.frames));
+                  } catch (err) {}
                 }
                 localStorage.setItem(name, JSON.stringify(data));
               }
-            } catch (err) {
-              // Ignore to prevent breaking the application
-            }
+            } catch (err) {}
           }
         },
         removeItem: (name) => {
@@ -194,10 +223,19 @@ export const useAppStore = create(
       partialize: (state) => ({
         frames: state.frames,
         themes: state.themes,
-        history: state.history.slice(0, 10),
+        history: state.history.slice(0, 5).map((h) => ({
+          ...h,
+          imageUrl: h.imageUrl && h.imageUrl.startsWith('http') ? h.imageUrl : '',
+        })),
         currentSession: {
-          ...state.currentSession,
-          capturedImages: [],
+          category: state.currentSession.category,
+          theme: state.currentSession.theme,
+          visitorName: state.currentSession.visitorName,
+          faceMode: state.currentSession.faceMode,
+          filterMode: state.currentSession.filterMode,
+          cutCount: state.currentSession.cutCount,
+          frameUrl: state.currentSession.frameUrl,
+          recordId: state.currentSession.recordId,
         },
       }),
     }

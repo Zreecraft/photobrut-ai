@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Webcam from 'react-webcam';
 import { useAppStore } from '@/store/useAppStore';
+import { playBeep, playShutter, playClick } from '@/utils/audioEffects';
 
 export default function CapturePage() {
   const router = useRouter();
@@ -17,17 +18,24 @@ export default function CapturePage() {
   const [countdown, setCountdown] = useState(null);
   const [capturedList, setCapturedList] = useState([]);
   const [isCapturing, setIsCapturing] = useState(false);
+  const [showFlash, setShowFlash] = useState(false);
 
   // Countdown timer logic for multi-shot capture
   useEffect(() => {
     if (countdown === null) return;
 
     if (countdown > 0) {
+      playBeep(880, 0.12);
       const timer = setTimeout(() => {
         setCountdown((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
       }, 1000);
       return () => clearTimeout(timer);
     } else if (countdown === 0) {
+      // Trigger Camera Flash & Shutter Sound
+      playShutter();
+      setShowFlash(true);
+      setTimeout(() => setShowFlash(false), 200);
+
       // Capture base64 screenshot from webcam for current shot
       if (webcamRef.current) {
         const imageSrc = webcamRef.current.getScreenshot();
@@ -202,6 +210,11 @@ export default function CapturePage() {
             className="absolute inset-0 w-full h-full object-cover"
           />
 
+          {/* CAMERA WHITE FLASH ANIMATION OVERLAY */}
+          {showFlash && (
+            <div className="absolute inset-0 bg-white z-50 transition-opacity duration-100 opacity-100 pointer-events-none" />
+          )}
+
           {/* Corner L-shapes */}
           <div className="crosshair-corner crosshair-tl z-10" />
           <div className="crosshair-corner crosshair-tr z-10" />
@@ -219,24 +232,6 @@ export default function CapturePage() {
           <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 bg-white border-2 border-brutal-black px-3 py-1">
             <div className="w-2 h-2 bg-red-500" />
             <span className="text-brutal-black text-[11px] font-bold uppercase tracking-wider">LIVE</span>
-          </div>
-
-          {/* Face Tracking Bounding Box Overlay */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-            <div className="relative">
-              {/* Dashed outer bounding box */}
-              <div className="w-48 h-56 md:w-56 md:h-64 border-2 border-dashed border-brutal-blue/80" />
-
-              {/* Solid inner detection box */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/3 w-28 h-28 md:w-32 md:h-32 border-3 border-brutal-blue bg-brutal-blue/15">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-                  <div className="w-4 h-0.5 bg-white/70 absolute -translate-x-1/2" />
-                  <div className="h-4 w-0.5 bg-white/70 absolute -translate-y-1/2" />
-                </div>
-              </div>
-
-              <div className="absolute top-4 left-4 w-6 h-6 bg-brutal-blue border-2 border-brutal-blue" />
-            </div>
           </div>
 
           {/* COUNTDOWN OVERLAY */}

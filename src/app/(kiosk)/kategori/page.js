@@ -62,15 +62,19 @@ export default function KategoriUtama() {
             VOL.1
           </div>
 
-          {/* Image Placeholder */}
-          <div className="w-full h-64 md:h-80 bg-[#E8E8E8] relative flex items-center justify-center overflow-hidden">
-            {/* Pattern Dots */}
-            <div className="absolute inset-0 pattern-dots pointer-events-none" />
-            <div className="text-center px-4 z-10">
-              <span className="text-gray-400 font-[family-name:var(--font-archivo)] uppercase text-lg md:text-2xl tracking-widest">
-                [ PREVIEW KARTUN 3D ]
-              </span>
+          {/* Kartun 3D Visual Graphic Thumbnail */}
+          <div className="w-full h-64 md:h-80 bg-[#0336FF] relative flex flex-col items-center justify-center overflow-hidden p-6">
+            <div className="absolute inset-0 pattern-dots opacity-30 pointer-events-none" />
+            <div className="w-24 h-24 md:w-32 md:h-32 bg-[#FFD000] border-4 border-brutal-black rounded-full flex items-center justify-center shadow-[6px_6px_0_0_#000] mb-3 group-hover:scale-105 transition-transform z-10">
+              <svg className="w-14 h-14 text-brutal-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <circle cx="12" cy="8" r="5" fill="#FFF" />
+                <path d="M20 21a8 8 0 1 0-16 0" />
+                <path d="M12 13a4 4 0 0 0 4-4" />
+              </svg>
             </div>
+            <span className="bg-brutal-black text-[#FFD000] text-xs font-bold uppercase px-4 py-1.5 border-2 border-brutal-black shadow-[3px_3px_0_0_#FFF] z-10 tracking-wider font-[family-name:var(--font-archivo)]">
+              GHIBLI • ANIME • 3D TOON
+            </span>
           </div>
 
           {/* Bottom Section with Thick Black Line */}
@@ -97,21 +101,26 @@ export default function KategoriUtama() {
           } active:translate-y-1 active:shadow-[4px_4px_0_0_#000]`}
         >
           {/* Yellow Star Icon Sticker on top-right */}
-          <div className="absolute -top-6 -right-6 bg-brutal-yellow text-brutal-black p-3 border-4 border-brutal-black rotate-12 shadow-[4px_4px_0_0_#000] z-20">
+          <div className="absolute -top-6 -right-6 bg-[#FFD000] text-brutal-black p-3 border-4 border-brutal-black rotate-12 shadow-[4px_4px_0_0_#000] z-20">
             <svg className="w-8 h-8 md:w-10 md:h-10" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 0L14.59 8.41L23 11L14.59 13.59L12 22L9.41 13.59L1 11L9.41 8.41L12 0Z" />
             </svg>
           </div>
 
-          {/* Image Placeholder */}
-          <div className="w-full h-64 md:h-80 bg-[#E8E8E8] relative flex items-center justify-center overflow-hidden">
-            {/* Pattern Dots */}
-            <div className="absolute inset-0 pattern-dots pointer-events-none" />
-            <div className="text-center px-4 z-10">
-              <span className="text-gray-400 font-[family-name:var(--font-archivo)] uppercase text-lg md:text-2xl tracking-widest">
-                [ PREVIEW PROFESI ]
-              </span>
+          {/* Profesi Visual Graphic Thumbnail */}
+          <div className="w-full h-64 md:h-80 bg-[#FFD000] relative flex flex-col items-center justify-center overflow-hidden p-6">
+            <div className="absolute inset-0 pattern-dots opacity-30 pointer-events-none" />
+            <div className="w-24 h-24 md:w-32 md:h-32 bg-white border-4 border-brutal-black rounded-full flex items-center justify-center shadow-[6px_6px_0_0_#000] mb-3 group-hover:scale-105 transition-transform z-10">
+              <svg className="w-14 h-14 text-brutal-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" fill="#0336FF" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
             </div>
+            <span className="bg-brutal-black text-[#FFD000] text-xs font-bold uppercase px-4 py-1.5 border-2 border-brutal-black shadow-[3px_3px_0_0_#0336FF] z-10 tracking-wider font-[family-name:var(--font-archivo)]">
+              PILOT • DOKTER • ASTRONAUT
+            </span>
           </div>
 
           {/* Bottom Section with Thick Black Line */}

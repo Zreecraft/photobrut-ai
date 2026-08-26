@@ -60,6 +60,54 @@ export default function AdminDashboard() {
         </div>
       </div>
       
+      {/* ANALYTICS SUMMARY CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        {/* Metric 1 */}
+        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
+          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+            KATEGORI POPULER
+          </span>
+          <div className="flex items-center justify-between mt-1">
+            <span className="text-xl font-bold text-gray-900 uppercase">
+              {history.filter((h) => h.category === 'PROFESI').length > history.filter((h) => h.category === 'KARTUN 3D').length ? 'PROFESI' : 'KARTUN 3D'}
+            </span>
+            <span className="text-xs font-semibold text-[#0024C1] bg-blue-50 px-2 py-0.5 rounded">
+              TOP #1
+            </span>
+          </div>
+        </div>
+
+        {/* Metric 2 */}
+        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
+          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+            TOTAL SESI KIOSK
+          </span>
+          <div className="flex items-center justify-between mt-1">
+            <span className="text-xl font-bold text-gray-900 uppercase">
+              {history.length} FOTO
+            </span>
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+              ONLINE
+            </span>
+          </div>
+        </div>
+
+        {/* Metric 3 */}
+        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
+          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+            TEMA TERAKHIR
+          </span>
+          <div className="flex items-center justify-between mt-1">
+            <span className="text-xl font-bold text-[#0024C1] uppercase truncate max-w-[150px]">
+              {history.length > 0 ? history[0].themeName : 'DEFAULT'}
+            </span>
+            <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+              LIVE
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* GRID LIVE HISTORY */}
       {history.length === 0 ? (
         <div className="bg-white rounded-lg border border-gray-200 p-8 text-center">
@@ -71,13 +119,13 @@ export default function AdminDashboard() {
           {history.map((record) => (
             <div key={record.id} className="bg-white rounded-lg border border-gray-200 shadow-2xs overflow-hidden flex flex-col hover:border-gray-300 transition-colors relative group">
               
-              {/* Image Box */}
-              <div className="h-52 bg-gray-900 flex items-center justify-center border-b border-gray-100 relative overflow-hidden">
+              {/* Image Box - Full Uncropped Frame Display */}
+              <div className="w-full aspect-[9/16] max-h-[380px] bg-gray-900 flex items-center justify-center border-b border-gray-100 relative overflow-hidden p-2">
                 {record.imageUrl ? (
                   <img
                     src={record.imageUrl}
                     alt={record.visitorName}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 ) : (
                   <div className="text-center p-4 flex flex-col items-center justify-center text-gray-400">

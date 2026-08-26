@@ -137,7 +137,7 @@ export default function LibraryFrame() {
                 frame.isActive ? 'border-gray-200 hover:border-[#0024C1]/50' : 'border-gray-200 bg-gray-100/50 opacity-75'
               }`}
             >
-              <div className="h-48 bg-gray-50 rounded-md mb-3 flex items-center justify-center border border-dashed border-gray-200 relative overflow-hidden p-2 text-center group">
+              <div className="w-full aspect-[9/16] max-h-[360px] bg-gray-50 rounded-md mb-3 flex items-center justify-center border border-dashed border-gray-300 relative overflow-hidden p-1.5 text-center group">
                 {frame.url ? (
                   <img src={frame.url} alt={frame.name} className="h-full w-full object-contain" />
                 ) : (

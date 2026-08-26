@@ -14,6 +14,7 @@ export default function HasilPage() {
 
   const [autoResetTimer, setAutoResetTimer] = useState(60);
   const [sessionStorageImage, setSessionStorageImage] = useState(null);
+  const [downloadUrl, setDownloadUrl] = useState('');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -21,8 +22,12 @@ export default function HasilPage() {
         const stored = sessionStorage.getItem('photobrut_last_result');
         if (stored) setSessionStorageImage(stored);
       } catch (e) {}
+
+      const origin = window.location.origin;
+      const recId = currentSession.recordId || sessionStorage.getItem('photobrut_last_record_id') || 'guest';
+      setDownloadUrl(`${origin}/download/${recId}`);
     }
-  }, []);
+  }, [currentSession.recordId]);
 
   const resultImage =
     currentSession.finalResultImage ||
@@ -160,7 +165,7 @@ export default function HasilPage() {
             {/* QR Code */}
             <div className="w-40 h-40 md:w-48 md:h-48 bg-white border-4 border-brutal-black flex items-center justify-center mb-4 relative p-2">
               <QRCodeCanvas 
-                value={`https://photobrut-ai.com/download/${(currentSession.visitorName || 'guest').toLowerCase().replace(/\s+/g, '-')}`}
+                value={downloadUrl || 'https://photobrut-ai.com'}
                 size={140}
                 bgColor={"#ffffff"}
                 fgColor={"#000000"}

@@ -56,12 +56,12 @@ html, body {
 
 /* ===== HOLLOW / OUTLINE TEXT ===== */
 .text-hollow {
-  -webkit-text-stroke: 4px #000000;
+  -webkit-text-stroke: 2.5px #000000;
   color: transparent;
 }
 
 .text-hollow-lg {
-  -webkit-text-stroke: 6px #000000;
+  -webkit-text-stroke: 3.5px #000000;
   color: transparent;
 }
 
@@ -150,4 +150,31 @@ html, body {
   border: 2px solid #000000;
   background: #FFFFFF;
   color: #000000;
+}
+
+/* ===== PHOTOBOOTH THERMAL PRINT OPTIMIZATION ===== */
+@media print {
+  body {
+    background-color: #FFFFFF !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide header, navigation, timer, buttons, QR sections during print */
+  button, nav, header, footer, .no-print, [class*="absolute top-"], [class*="absolute bottom-"] {
+    display: none !important;
+  }
+
+  /* Expand result image container for photo paper aspect ratio */
+  img {
+    max-height: 100vh !important;
+    max-width: 100vw !important;
+    object-contain: contain !important;
+    page-break-inside: avoid;
+  }
+
+  @page {
+    margin: 0;
+    size: auto;
+  }
 }

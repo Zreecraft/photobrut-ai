@@ -22,19 +22,26 @@ export default function CreationWorkshop() {
   const [genProgress, setGenProgress] = useState(0);
   const [previewUrl, setPreviewUrl] = useState('');
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     setIsGenerating(true);
     setGenProgress(10);
 
     const interval = setInterval(() => {
       setGenProgress((prev) => {
-        if (prev >= 90) {
-          clearInterval(interval);
-          return 90;
-        }
+        if (prev >= 80) return 85;
         return prev + 25;
       });
-    }, 250);
+    }, 200);
+
+    try {
+      await fetch('/api/generate-ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, category, model }),
+      });
+    } catch (e) {
+      console.warn('API Route call warning:', e);
+    }
 
     setTimeout(() => {
       clearInterval(interval);
