@@ -69,7 +69,7 @@ export default function UploadFrameWorkspace() {
       gapX: Number(gapX) || 0,
       isActive: true,
     });
-    router.push('/admin/library-frame');
+      router.push('/admin/library-frame');
   };
 
   return (
@@ -275,8 +275,8 @@ export default function UploadFrameWorkspace() {
             onClick={handleSave}
             className="w-full bg-[#0024C1] text-white py-2.5 text-xs md:text-sm font-semibold rounded-lg shadow-2xs hover:bg-blue-800 transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Save size={16} />
-            <span>Simpan Frame</span>
+                <Save size={16} />
+                <span>Simpan Frame</span>
           </button>
         </div>
 

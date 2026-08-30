@@ -86,10 +86,10 @@ export default function HasilPage() {
 
         {/* ---- LEFT: Generated Image ---- */}
         <div className="flex-1 relative">
-          {/* Yellow HASIL GENERATE Badge - overlapping top-left */}
+            {/* Yellow HASIL GENERATE Badge - overlapping top-left */}
           <div className="absolute -top-3 -left-2 md:-top-4 md:-left-3 bg-brutal-yellow text-brutal-black text-[10px] md:text-sm font-[family-name:var(--font-archivo)] uppercase px-3 py-1.5 md:px-4 md:py-2 border-2 border-brutal-black shadow-[3px_3px_0_0_rgba(0,0,0,1)] z-20">
-            HASIL GENERATE: {currentSession.visitorName || 'PENGUNJUNG'}
-          </div>
+              HASIL GENERATE: {currentSession.visitorName || 'PENGUNJUNG'}
+            </div>
 
           {/* Image Container with layered borders */}
           <div className="relative bg-white border-4 border-brutal-black shadow-[10px_10px_0_0_rgba(0,0,0,1)] p-3 md:p-4 h-full flex flex-col">
@@ -104,13 +104,13 @@ export default function HasilPage() {
               </div>
 
               {/* Final Composition Image or Fallback */}
-              {resultImage ? (
-                <img
-                  src={resultImage}
-                  alt="Hasil Composition Visitor"
+                {resultImage ? (
+                  <img
+                    src={resultImage}
+                    alt="Hasil Composition Visitor"
                   className="w-full h-full object-contain"
-                />
-              ) : (
+                  />
+                ) : (
                 <div className="relative w-4/5 h-4/5 flex items-center justify-center">
                   <div className="absolute w-40 h-40 bg-brutal-blue rotate-12 -top-4 -left-4 opacity-80" />
                   <div className="absolute w-32 h-32 bg-brutal-blue -rotate-6 bottom-8 right-4 opacity-70" />
@@ -130,17 +130,17 @@ export default function HasilPage() {
                     <div className="text-brutal-blue text-lg font-bold">▼</div>
                     <div className="text-brutal-blue text-lg font-bold">▼</div>
                   </div>
-                </div>
-              )}
-            </div>
+                  </div>
+                )}
+              </div>
 
-            {/* Sub-info banner */}
+              {/* Sub-info banner */}
             <div className="mt-3 pt-2 border-t-2 border-brutal-black flex items-center justify-between text-xs font-[family-name:var(--font-archivo)] uppercase">
-              <span>VISITOR: <strong className="text-brutal-blue">{currentSession.visitorName || 'PENGUNJUNG'}</strong></span>
-              <span>MODE: <strong>{currentSession.faceMode === '3d' ? '3D TOTAL' : 'WAJAH ASLI'}</strong></span>
+                <span>VISITOR: <strong className="text-brutal-blue">{currentSession.visitorName || 'PENGUNJUNG'}</strong></span>
+                <span>MODE: <strong>{currentSession.faceMode === '3d' ? '3D TOTAL' : 'WAJAH ASLI'}</strong></span>
+              </div>
             </div>
           </div>
-        </div>
 
         {/* ---- RIGHT: QR Code Section ---- */}
         <div className="w-full md:w-[40%] flex flex-col gap-6 justify-center">

@@ -54,17 +54,17 @@ export default function LibraryFrame() {
 
   const handleSaveEdit = () => {
     if (editingFrame) {
-      updateFrame(editingFrame.id, {
-        name: editName.trim() || editingFrame.name,
-        category: editCategory,
-        cutCount: Number(editCutCount) || 1,
-        layoutStyle: editLayoutStyle,
-        margin: Number(editMargin) || 0,
-        marginSide: Number(editMarginSide) || 0,
-        gap: Number(editGap) || 0,
-        gapX: Number(editGapX) || 0,
-      });
-      setEditingFrame(null);
+    updateFrame(editingFrame.id, {
+      name: editName.trim() || editingFrame.name,
+      category: editCategory,
+      cutCount: Number(editCutCount) || 1,
+      layoutStyle: editLayoutStyle,
+      margin: Number(editMargin) || 0,
+      marginSide: Number(editMarginSide) || 0,
+      gap: Number(editGap) || 0,
+      gapX: Number(editGapX) || 0,
+    });
+    setEditingFrame(null);
     }
   };
 

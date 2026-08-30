@@ -207,38 +207,38 @@ export default function ProsesPage() {
 
     const finishProcess = async (finalImage) => {
       const latestSession = useAppStore.getState().currentSession;
-      
+        
       // Upload to Supabase Storage bucket (if available)
-      const uploadedUrl = await uploadResultImage(finalImage, latestSession.visitorName);
+          const uploadedUrl = await uploadResultImage(finalImage, latestSession.visitorName);
       const activeImageUrl = uploadedUrl || finalImage;
 
       // Save database record and get record ID for QR code
       const recordId = await saveSessionRecord({
-        ...latestSession,
-        finalResultImage: activeImageUrl,
-      });
+            ...latestSession,
+            finalResultImage: activeImageUrl,
+          });
 
-      const updatedSession = {
-        ...latestSession,
-        finalResultImage: activeImageUrl,
+        const updatedSession = {
+          ...latestSession,
+          finalResultImage: activeImageUrl,
         recordId: recordId,
-      };
+        };
 
-      setSessionData({
-        finalResultImage: activeImageUrl,
+        setSessionData({
+          finalResultImage: activeImageUrl,
         recordId: recordId,
-      });
+        });
 
-      addHistoryRecord(updatedSession);
+          addHistoryRecord(updatedSession);
 
-      if (typeof window !== 'undefined') {
-        try {
-          sessionStorage.setItem('photobrut_last_result', activeImageUrl);
+        if (typeof window !== 'undefined') {
+          try {
+            sessionStorage.setItem('photobrut_last_result', activeImageUrl);
           sessionStorage.setItem('photobrut_last_record_id', recordId);
-        } catch (e) {}
-      }
+          } catch (e) {}
+        }
 
-      setProgress(100);
+        setProgress(100);
       setTimeout(() => router.push('/hasil'), 500);
     };
 

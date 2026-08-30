@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus, CheckCircle, XCircle, Edit, Trash2, Sparkles, UploadCloud } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Edit, Trash2, Sparkles, UploadCloud, Loader2, Wand2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
+import Toast from '@/components/Toast';
 
 export default function StyleLibrary() {
   const themes = useAppStore((state) => state.themes);
@@ -14,6 +15,8 @@ export default function StyleLibrary() {
 
   // Filter State
   const [selectedFilter, setSelectedFilter] = useState('SEMUA');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
 
   // Add Modal State
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -41,7 +44,10 @@ export default function StyleLibrary() {
     }
   };
 
-  const handleAddSave = () => {
+  const handleAddSave = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+
     addTheme({
       name: newName.trim().toUpperCase() || 'STYLE AI BARU',
       category: newCategory,
@@ -54,6 +60,10 @@ export default function StyleLibrary() {
     setNewUrl('');
     setNewFileName('');
     setIsAddOpen(false);
+    setIsSubmitting(false);
+
+    setToastMessage('STYLE AI BARU BERHASIL DISIMPAN!');
+    setTimeout(() => setToastMessage(''), 3000);
   };
 
   const handleOpenEdit = (theme) => {
@@ -63,15 +73,20 @@ export default function StyleLibrary() {
     setEditPrompt(theme.prompt || '');
   };
 
-  const handleSaveEdit = () => {
-    if (editingTheme) {
-      updateTheme(editingTheme.id, {
-        name: editName.trim().toUpperCase() || editingTheme.name,
-        category: editCategory,
-        prompt: editPrompt.trim(),
-      });
-      setEditingTheme(null);
-    }
+  const handleSaveEdit = async () => {
+    if (!editingTheme || isSubmitting) return;
+    setIsSubmitting(true);
+
+    updateTheme(editingTheme.id, {
+      name: editName.trim().toUpperCase() || editingTheme.name,
+      category: editCategory,
+      prompt: editPrompt.trim(),
+    });
+    setEditingTheme(null);
+    setIsSubmitting(false);
+
+    setToastMessage('PERUBAHAN STYLE BERHASIL DISIMPAN!');
+    setTimeout(() => setToastMessage(''), 3000);
   };
 
   const filteredThemes = themes.filter((t) => {
@@ -93,22 +108,22 @@ export default function StyleLibrary() {
         </div>
         
         <div className="flex items-center gap-2">
+          <Link
+            href="/admin/workshop"
+            className="bg-[#0024C1] text-white px-4 py-2 rounded-lg font-bold text-xs hover:bg-blue-800 transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Wand2 size={16} />
+            <span>Uji & Buat Style Baru (AI Workshop)</span>
+          </Link>
+
           <button
             type="button"
             onClick={() => setIsAddOpen(true)}
-            className="bg-[#0024C1] text-white px-4 py-2 rounded-lg font-medium text-xs hover:bg-blue-800 transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+            className="bg-gray-100 text-gray-800 border border-gray-200 px-3 py-2 rounded-lg font-medium text-xs hover:bg-gray-200 transition shadow-2xs flex items-center justify-center gap-1 cursor-pointer"
           >
             <Plus size={16} />
-            <span>Tambah Style Baru</span>
+            <span>Tambah Cepat</span>
           </button>
-          
-          <Link
-            href="/admin/workshop"
-            className="bg-gray-100 text-gray-800 border border-gray-200 px-4 py-2 rounded-lg font-medium text-xs hover:bg-gray-200 transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Sparkles size={16} className="text-[#0024C1]" />
-            <span>Workshop</span>
-          </Link>
         </div>
       </div>
 
@@ -138,16 +153,15 @@ export default function StyleLibrary() {
           </div>
           <h3 className="text-sm font-bold text-gray-900 mb-1">Style Library Kosong</h3>
           <p className="text-xs text-gray-500 max-w-sm mb-5">
-            Belum ada tema atau style AI untuk kategori ini. Tambahkan style baru langsung atau melalui Creation Workshop.
+            Belum ada tema atau style AI untuk kategori ini. Gunakan Creation Workshop untuk menguji dan menambahkan style baru.
           </p>
-          <button
-            type="button"
-            onClick={() => setIsAddOpen(true)}
-            className="bg-[#0024C1] text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-blue-800 transition flex items-center gap-2 cursor-pointer"
+          <Link
+            href="/admin/workshop"
+            className="bg-[#0024C1] text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-blue-800 transition flex items-center gap-2 cursor-pointer"
           >
-            <Plus size={16} />
-            <span>Tambah Style Sekarang</span>
-          </button>
+            <Wand2 size={16} />
+            <span>Buka AI Creation Workshop</span>
+          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
@@ -201,28 +215,39 @@ export default function StyleLibrary() {
                   </p>
                 </div>
 
-                {/* ACTION BUTTONS: EDIT & DELETE */}
-                <div className="pt-3 mt-3 border-t border-gray-100 flex items-center justify-end gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(theme)}
-                    className="p-1 text-gray-500 hover:text-[#0024C1] hover:bg-blue-50 rounded transition-colors cursor-pointer"
-                    title="Edit Style"
+                {/* ACTION BUTTONS: TEST IN WORKSHOP, EDIT & DELETE */}
+                <div className="pt-3 mt-3 border-t border-gray-100 flex items-center justify-between gap-1">
+                  <Link
+                    href={`/admin/workshop?name=${encodeURIComponent(theme.name)}&category=${encodeURIComponent(theme.category)}&prompt=${encodeURIComponent(theme.prompt)}`}
+                    className="text-[10px] font-bold text-[#0024C1] bg-blue-50 border border-blue-200 px-2 py-1 rounded hover:bg-blue-100 transition-colors flex items-center gap-1"
+                    title="Uji coba style ini di Workshop"
                   >
-                    <Edit size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (confirm(`Hapus style "${theme.name}"?`)) {
-                        deleteTheme(theme.id);
-                      }
-                    }}
-                    className="p-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
-                    title="Hapus Style"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                    <Wand2 size={12} />
+                    <span>Uji di Workshop</span>
+                  </Link>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(theme)}
+                      className="p-1 text-gray-500 hover:text-[#0024C1] hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                      title="Edit Style"
+                    >
+                      <Edit size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (confirm(`Hapus style "${theme.name}"?`)) {
+                          deleteTheme(theme.id);
+                        }
+                      }}
+                      className="p-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                      title="Hapus Style"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -291,9 +316,17 @@ export default function StyleLibrary() {
               <button
                 type="button"
                 onClick={handleAddSave}
-                className="px-4 py-1.5 text-xs bg-[#0024C1] text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer"
+                disabled={isSubmitting}
+                className="px-4 py-1.5 text-xs bg-[#0024C1] text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
               >
-                Simpan Style Baru
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>MENYIMPAN...</span>
+                  </>
+                ) : (
+                  <span>Simpan Style Baru</span>
+                )}
               </button>
             </div>
           </div>
@@ -349,14 +382,24 @@ export default function StyleLibrary() {
               <button
                 type="button"
                 onClick={handleSaveEdit}
-                className="px-4 py-1.5 text-xs bg-[#0024C1] text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer"
+                disabled={isSubmitting}
+                className="px-4 py-1.5 text-xs bg-[#0024C1] text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
               >
-                Simpan Perubahan
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>MENYIMPAN...</span>
+                  </>
+                ) : (
+                  <span>Simpan Perubahan</span>
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <Toast message={toastMessage} onClose={() => setToastMessage('')} />
     </div>
   );
 }
