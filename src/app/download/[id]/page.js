@@ -1,9 +1,9 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { getSessionRecord } from '@/app/lib/supabase';
 import { Download, Share2, Sparkles, Image as ImageIcon, CheckCircle, Camera } from 'lucide-react';
 import Link from 'next/link';
+import { getSessionRecord } from '@/lib/api';
 
 export default function DownloadPage({ params }) {
   const resolvedParams = use(params);
@@ -17,11 +17,28 @@ export default function DownloadPage({ params }) {
     async function loadData() {
       if (!id) return;
       setLoading(true);
-      const data = await getSessionRecord(id);
-      if (data) {
-        setRecord(data);
-      } else {
-        // Look in sessionStorage as backup
+      try {
+        const data = await getSessionRecord(id);
+        if (data) {
+          setRecord(data);
+        } else {
+          if (typeof window !== 'undefined') {
+            try {
+              const lastResult = sessionStorage.getItem('photobrut_last_result');
+              if (lastResult) {
+                setRecord({
+                  id: id,
+                  visitorName: 'PENGUNJUNG',
+                  themeName: 'CUSTOM STYLE',
+                  category: 'KARTUN 3D',
+                  imageUrl: lastResult,
+                  createdAt: new Date().toISOString(),
+                });
+              }
+            } catch (e) {}
+          }
+        }
+      } catch (e) {
         if (typeof window !== 'undefined') {
           try {
             const lastResult = sessionStorage.getItem('photobrut_last_result');
@@ -35,7 +52,7 @@ export default function DownloadPage({ params }) {
                 createdAt: new Date().toISOString(),
               });
             }
-          } catch (e) {}
+          } catch (err) {}
         }
       }
       setLoading(false);
@@ -45,7 +62,6 @@ export default function DownloadPage({ params }) {
 
   const handleDownload = () => {
     if (!record?.imageUrl) return;
-
     const link = document.createElement('a');
     link.href = record.imageUrl;
     link.download = `photobrut-${(record.visitorName || 'photo').toLowerCase().replace(/\s+/g, '-')}-${id}.jpg`;
@@ -72,8 +88,6 @@ export default function DownloadPage({ params }) {
 
   return (
     <div className="min-h-screen bg-brutal-grey flex flex-col items-center justify-between p-4 sm:p-6 font-[family-name:var(--font-archivo)]">
-      
-      {/* HEADER BADGE */}
       <header className="w-full max-w-md my-4 flex items-center justify-between">
         <div className="bg-brutal-black text-white px-4 py-2 text-xs font-bold uppercase tracking-wider border-2 border-brutal-black shadow-[3px_3px_0_0_#FFD000]">
           PHOTOBRUT AI // HD DOWNLOAD
@@ -86,10 +100,7 @@ export default function DownloadPage({ params }) {
         </Link>
       </header>
 
-      {/* MAIN CARD */}
       <main className="w-full max-w-md bg-white border-4 border-brutal-black p-4 sm:p-6 shadow-[8px_8px_0_0_rgba(0,0,0,1)] my-auto flex flex-col items-center">
-        
-        {/* Title */}
         <div className="w-full bg-brutal-yellow border-3 border-brutal-black p-3 mb-4 text-center shadow-[3px_3px_0_0_#000]">
           <h1 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-brutal-black">
             HASIL FOTO PENGUNJUNG
@@ -99,7 +110,6 @@ export default function DownloadPage({ params }) {
           </p>
         </div>
 
-        {/* Loading State */}
         {loading ? (
           <div className="w-full h-80 border-4 border-brutal-black bg-gray-100 flex flex-col items-center justify-center gap-3">
             <div className="w-10 h-10 border-4 border-brutal-blue border-t-transparent rounded-full animate-spin" />
@@ -116,8 +126,6 @@ export default function DownloadPage({ params }) {
                 className="w-full h-auto max-h-[65vh] object-contain"
               />
             </div>
-            
-            {/* Watermark bar */}
             <div className="mt-2 pt-1 border-t border-gray-800 flex justify-between items-center text-[10px] font-mono text-gray-400 uppercase px-1">
               <span>VISITOR: {record.visitorName}</span>
               <span>TEMA: {record.themeName}</span>
@@ -133,7 +141,6 @@ export default function DownloadPage({ params }) {
           </div>
         )}
 
-        {/* METADATA CHIPS */}
         {record && (
           <div className="w-full grid grid-cols-2 gap-2 mb-5 text-[11px] font-bold uppercase">
             <div className="bg-gray-100 p-2.5 border-2 border-brutal-black">
@@ -147,7 +154,6 @@ export default function DownloadPage({ params }) {
           </div>
         )}
 
-        {/* ACTION BUTTONS */}
         <div className="w-full flex flex-col gap-3">
           <button
             onClick={handleDownload}
@@ -178,7 +184,6 @@ export default function DownloadPage({ params }) {
         </div>
       </main>
 
-      {/* FOOTER */}
       <footer className="my-4 text-center text-[10px] font-mono uppercase tracking-wider text-gray-500">
         PHOTOBRUT AI KIOSK SYSTEM &copy; {new Date().getFullYear()}
       </footer>

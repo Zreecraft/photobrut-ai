@@ -34,6 +34,8 @@ export default function PilihStyleVisual() {
     setSelectedThemeName(themeItem.name);
     setSessionData({
       theme: themeItem.name,
+      themePrompt: themeItem.prompt || '',
+      toolName: themeItem.toolName || 'smart_edit_wan27',
     });
   };
 
@@ -41,6 +43,8 @@ export default function PilihStyleVisual() {
     const activeItem = displayThemes.find((t) => t.name === selectedThemeName) || displayThemes[0];
     setSessionData({
       theme: activeItem.name,
+      themePrompt: activeItem.prompt || '',
+      toolName: activeItem.toolName || 'smart_edit_wan27',
     });
     router.push('/pilih-frame');
   };

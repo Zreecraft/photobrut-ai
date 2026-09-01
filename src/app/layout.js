@@ -1,14 +1,13 @@
 import { Inter, Archivo_Black } from 'next/font/google';
 import './globals.css';
+import DataLoader from '@/components/DataLoader';
 
-// 1. Setup Font Admin (Elegan & Bersih)
 const inter = Inter({ 
   subsets: ['latin'], 
   variable: '--font-inter',
   display: 'swap',
 });
 
-// 2. Setup Font Kiosk (Sangat Tebal & Kaku)
 const archivoBlack = Archivo_Black({ 
   weight: '400', 
   subsets: ['latin'], 
@@ -23,9 +22,11 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    // Memasukkan kedua font ke dalam tag HTML agar bisa dibaca Tailwind
     <html lang="id" className={`${inter.variable} ${archivoBlack.variable}`}>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        <DataLoader />
+        {children}
+      </body>
     </html>
   );
 }

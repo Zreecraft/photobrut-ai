@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { closestAspectRatio, mapToTensorArtResolution } from '@/utils/resolutionMapper';
 
 // =========================================================================
 // CONFIG — Tensor.art OpenAPI
@@ -104,7 +105,7 @@ async function uploadImageToTensor(cleanBase64, mimeType) {
 // PROMPT BUILDER — enrich prompt for face-preserved style transfer
 // =========================================================================
 
-function buildEnhancedPrompt(userPrompt, category, filterMode) {
+function buildEnhancedPrompt(userPrompt, category, filterMode, faceMode) {
   let prompt = userPrompt || '';
 
   // Append style keywords based on category
@@ -125,12 +126,23 @@ function buildEnhancedPrompt(userPrompt, category, filterMode) {
     prompt += ', 3D Pixar animation style, cinematic studio lighting, vibrant colors';
   }
 
+  // Face mode keywords
+  if (faceMode === '3d') {
+    prompt += ', full 3D character transformation, 3D modeled face, clay render style, complete 3D character, smooth 3D surface';
+  } else {
+    prompt += ', preserve original face, realistic facial features, face consistency, same person likeness';
+  }
+
   // Quality boosters
   prompt += ', masterpiece, highly detailed, high quality, sharp focus';
 
   // Filter mode overrides
   if (filterMode === 'HITAM PUTIH' || filterMode === 'monochrome') {
     prompt += ', monochrome, grayscale, black and white, high contrast';
+  } else if (filterMode === 'sepia') {
+    prompt += ', sepia tone, warm vintage color grading, aged photograph aesthetic, classic film look';
+  } else if (filterMode === 'vintage') {
+    prompt += ', soft retro filter, high contrast glow, faded film look, analog photography aesthetic';
   }
 
   return prompt.trim();
@@ -140,13 +152,13 @@ function buildEnhancedPrompt(userPrompt, category, filterMode) {
 // CREATE TASK — submit img2img generation job
 // =========================================================================
 
-async function createGenerationTask(imageDisplayUrl, mimeType, prompt) {
+async function createGenerationTask(imageDisplayUrl, mimeType, prompt, aspectRatio, targetWidth, targetHeight, toolName) {
   // =========================================================================
   // Tool: smart_edit_wan27 (Wan 2.7 image editing)
   //
   // Inputs (ORDER MATTERS — match the tool definition):
   //   [0] STRING — editing prompt
-  //   [1] STRING — aspect ratio ("9:16" for portrait kiosk)
+  //   [1] STRING — aspect ratio (e.g. "9:16", "1:1", "4:3")
   //   [2] STRING — size ("1K" or "2K")
   //   [3] ARRAY  — source images as [{ url, mimeType }]
   //
@@ -156,16 +168,24 @@ async function createGenerationTask(imageDisplayUrl, mimeType, prompt) {
   const sourceImages = [{ url: imageDisplayUrl, mimeType: mimeType }];
 
   const inputs = [
-    { type: 'STRING', value: prompt },           // [0] editing prompt
-    { type: 'STRING', value: '9:16' },           // [1] aspect ratio (portrait for kiosk)
-    { type: 'STRING', value: '1K' },             // [2] size
-    { type: 'ARRAY', value: sourceImages },       // [3] source images
+    { type: 'STRING', value: prompt },                            // [0] editing prompt
+    { type: 'STRING', value: aspectRatio || '9:16' },            // [1] aspect ratio
+    { type: 'STRING', value: '1K' },                              // [2] size
+    { type: 'ARRAY',  value: sourceImages },                      // [3] source images
   ];
 
-  const resp = await tensorApiPost('task', {
-    toolName: TENSOR_TOOL_NAME,
+  // Build task body — include explicit width/height when available so
+  // Tensor.art renders at the exact target resolution (multiples of 8).
+  const taskBody = {
+    toolName: toolName || TENSOR_TOOL_NAME,
     inputs,
-  });
+  };
+  if (targetWidth && targetHeight) {
+    taskBody.width = targetWidth;
+    taskBody.height = targetHeight;
+  }
+
+  const resp = await tensorApiPost('task', taskBody);
 
   const task = resp.data?.task;
   if (!task?.id) throw new Error('Gagal membuat task di Tensor.art.');
@@ -287,7 +307,30 @@ export async function POST(request) {
       category = 'KARTUN 3D',
       imageBase64,
       filterMode,
+      faceMode,
+      toolName,
+      aspectRatio: requestedAspectRatio,
+      targetWidth: requestedTargetWidth,
+      targetHeight: requestedTargetHeight,
     } = body;
+
+    // --- Compute target resolution (multiples of 8) ---
+    let aspectRatio = requestedAspectRatio;
+    let targetWidth = requestedTargetWidth;
+    let targetHeight = requestedTargetHeight;
+
+    // If dimensions not provided, compute from aspect ratio string
+    if (!targetWidth || !targetHeight) {
+      const mapped = mapToTensorArtResolution(1080, 1920); // default portrait
+      targetWidth = mapped.width;
+      targetHeight = mapped.height;
+      aspectRatio = aspectRatio || mapped.aspectRatio;
+    }
+
+    // Always ensure aspect ratio label is present
+    if (!aspectRatio) {
+      aspectRatio = closestAspectRatio(targetWidth, targetHeight);
+    }
 
     // --- Validate input ---
     const validationError = validateRealPhoto(imageBase64);
@@ -312,12 +355,12 @@ export async function POST(request) {
     attemptLog.push({ step: 'upload', status: 'success' });
 
     // --- Step 2: Build enhanced prompt ---
-    const finalPrompt = buildEnhancedPrompt(userPrompt, category, filterMode);
+    const finalPrompt = buildEnhancedPrompt(userPrompt, category, filterMode, faceMode);
     attemptLog.push({ step: 'prompt', status: 'success', prompt: finalPrompt });
 
     // --- Step 3: Create editing task ---
     attemptLog.push({ step: 'create_task', status: 'in_progress' });
-    const task = await createGenerationTask(imageDisplayUrl, imgMime, finalPrompt);
+    const task = await createGenerationTask(imageDisplayUrl, imgMime, finalPrompt, aspectRatio, targetWidth, targetHeight, toolName);
     attemptLog.push({ step: 'create_task', status: 'success', taskId: task.id });
 
     // --- Step 4: Poll until done ---
@@ -332,9 +375,13 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       provider: 'Tensor.art',
+      toolName: toolName || TENSOR_TOOL_NAME,
       imageUrl: resultImageUrl,
       prompt: finalPrompt,
       category,
+      aspectRatio: aspectRatio || '9:16',
+      targetWidth,
+      targetHeight,
       attemptLog,
     });
   } catch (error) {

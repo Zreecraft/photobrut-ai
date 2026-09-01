@@ -4,7 +4,83 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/store/useAppStore';
 import { detectPngHoles } from '@/utils/frameDetector';
-import { uploadResultImage, saveSessionRecord } from '@/app/lib/supabase';
+import { calculateCrop } from '@/utils/calculateCrop';
+
+/**
+ * Check if a URL is external (not a data: URL or local path).
+ */
+function isExternalUrl(src) {
+  if (!src) return false;
+  if (src.startsWith('data:')) return false;
+  if (src.startsWith('/') || src.startsWith('./')) return false;
+  try {
+    const u = new URL(src);
+    return u.hostname !== 'localhost' && u.hostname !== '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Proxy an external image through the server-side API to avoid CORS/tainted canvas.
+ * Returns a base64 data URL that is safe to use with canvas.drawImage().
+ */
+async function proxyExternalImage(src) {
+  try {
+    const res = await fetch(`/api/proxy-image?url=${encodeURIComponent(src)}`);
+    const data = await res.json();
+    if (data?.dataUrl) return data.dataUrl;
+    console.warn('[Proxy] No dataUrl returned:', data);
+    return null;
+  } catch (err) {
+    console.warn('[Proxy] Failed to proxy image:', err);
+    return null;
+  }
+}
+
+/**
+ * Load an image from a source URL.
+ * External URLs are proxied through the server to avoid CORS tainted canvas.
+ * Returns an HTMLImageElement or null on failure.
+ */
+async function loadImageSafe(src) {
+  if (!src) return null;
+
+  let loadSrc = src;
+  if (isExternalUrl(src)) {
+    const proxied = await proxyExternalImage(src);
+    if (proxied) {
+      loadSrc = proxied;
+    } else {
+      console.warn('[LoadImage] Proxy failed for:', src);
+      return null;
+    }
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      console.warn('[LoadImage] Failed to load:', loadSrc?.substring(0, 100));
+      resolve(null);
+    };
+    img.src = loadSrc;
+  });
+}
+
+/**
+ * Draw a photo into a slot using center-crop (object-cover behavior).
+ * Handles any source/destination aspect ratio mismatch without distortion.
+ */
+function drawPhotoCover(ctx, photo, dx, dy, dWidth, dHeight) {
+  const pW = photo.naturalWidth || photo.width;
+  const pH = photo.naturalHeight || photo.height;
+  if (!pW || !pH) return;
+
+  const crop = calculateCrop(pW, pH, dWidth, dHeight);
+  ctx.drawImage(photo, crop.sx, crop.sy, crop.sWidth, crop.sHeight, dx, dy, dWidth, dHeight);
+}
 
 export default function ProsesPage() {
   const router = useRouter();
@@ -13,18 +89,19 @@ export default function ProsesPage() {
   const addHistoryRecord = useAppStore((state) => state.addHistoryRecord);
   const currentSession = useAppStore((state) => state.currentSession);
   const [progress, setProgress] = useState(0);
+  const compositionStarted = useRef(false);
 
   useEffect(() => {
-    // 1. Progress Bar Animation
     const interval = setInterval(() => {
+      if (compositionStarted.current) return;
       setProgress((old) => {
-        if (old >= 90) return 90;
-        return old + 15;
+        if (old >= 15) return 15;
+        return old + 5;
       });
     }, 300);
 
-    // 2. Perform HTML5 Canvas image composition
     const timer = setTimeout(() => {
+      compositionStarted.current = true;
       processComposition();
     }, 1200);
 
@@ -43,7 +120,6 @@ export default function ProsesPage() {
       ? currentSession.capturedImages
       : (currentSession.capturedImage ? [currentSession.capturedImage] : []);
 
-    // If no captured photos exist (e.g. camera permission issue or direct navigation), generate high quality photo assets
     if (rawPhotos.length === 0) {
       const createSamplePhoto = (text, bgHex) => {
         const c = document.createElement('canvas');
@@ -70,41 +146,82 @@ export default function ProsesPage() {
       setSessionData({ capturedImages: demoPhotos, capturedImage: demoPhotos[0] });
     }
 
+    // -----------------------------------------------------------------------
+    // STEP 0 — AI STYLE GENERATION (if user selected a theme with a prompt)
+    // -----------------------------------------------------------------------
+    const themePrompt = currentSession.themePrompt || '';
+    const photoToTransform = rawPhotos[0];
+
+    let aiGeneratedUrl = null;
+
+    if (themePrompt && photoToTransform) {
+      try {
+        setProgress(20);
+        const res = await fetch('/api/generate-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: themePrompt,
+            category: currentSession.category || 'KARTUN 3D',
+            imageBase64: photoToTransform,
+            filterMode: currentSession.filterMode || 'normal',
+            faceMode: currentSession.faceMode || 'asli',
+            toolName: currentSession.toolName || 'smart_edit_wan27',
+            targetWidth: currentSession.capturedWidth || 720,
+            targetHeight: currentSession.capturedHeight || 1280,
+          }),
+        });
+        const data = await res.json();
+        if (data?.success && data?.imageUrl) {
+          aiGeneratedUrl = data.imageUrl;
+          setProgress(50);
+        }
+      } catch (err) {
+        console.warn('[AI Generation] Failed, using original photo:', err);
+      }
+    }
+
+    // Use AI result for the primary photo if available, keep originals as fallback
+    const finalPhotos = [...rawPhotos];
+    if (aiGeneratedUrl) {
+      finalPhotos[0] = aiGeneratedUrl;
+    }
+
+    // -----------------------------------------------------------------------
+    // STEP 1 — CANVAS COMPOSITION (frame overlay + photos)
+    // -----------------------------------------------------------------------
     const canvasWidth = 1080;
     const canvasHeight = 1920;
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
 
-    // Helper to load HTMLImageElement asynchronously
-    const loadImage = (src) =>
-      new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = src;
-      });
-
-    // 1. Load all captured photo images
-    const photoImages = await Promise.all(rawPhotos.map((src) => loadImage(src)));
+    // Load ALL photos through the safe loader (proxies external URLs)
+    setProgress(55);
+    const photoImages = await Promise.all(finalPhotos.map((src) => loadImageSafe(src)));
     const validPhotos = photoImages.filter(Boolean);
 
-    // 2. Load PNG Frame Overlay Image & Auto-detect transparent cutout holes
+    console.log(`[Composition] Loaded ${validPhotos.length}/${finalPhotos.length} photos`);
+
+    // Load frame image
     let imgFrame = null;
     const activeFrameUrl = currentSession.frameUrl;
     if (activeFrameUrl) {
-      imgFrame = await loadImage(activeFrameUrl);
+      imgFrame = await loadImageSafe(activeFrameUrl);
+      console.log(`[Composition] Frame loaded:`, !!imgFrame);
     }
 
+    // Detect transparent holes in the frame PNG
     let detectedHoles = [];
     if (imgFrame) {
       detectedHoles = detectPngHoles(imgFrame, canvasWidth, canvasHeight);
+      console.log(`[Composition] Detected ${detectedHoles.length} holes in frame`);
     }
 
-    // 3. LAYER 1 (Background): Fill canvas & apply filter mode
+    // Fill white background
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
+    // Apply filter mode
     const filterMode = currentSession.filterMode || 'normal';
     if (filterMode === 'monochrome') {
       ctx.filter = 'grayscale(100%) contrast(115%)';
@@ -116,24 +233,17 @@ export default function ProsesPage() {
       ctx.filter = 'none';
     }
 
+    // Draw photos into the frame slots
     if (detectedHoles.length > 0) {
-      // AUTO-DETECTED TRANSPARENT HOLES MODE: Draw photo inside each detected hole box
+      // Auto-detected transparent holes mode — center-crop each photo into its hole
       detectedHoles.forEach((hole, index) => {
         const photo = validPhotos[index % validPhotos.length] || validPhotos[0];
         if (photo) {
-          const pW = photo.naturalWidth || photo.width || 600;
-          const pH = photo.naturalHeight || photo.height || 800;
-          const scale = Math.max(hole.width / pW, hole.height / pH);
-          const srcW = hole.width / scale;
-          const srcH = hole.height / scale;
-          const srcX = (pW - srcW) / 2;
-          const srcY = (pH - srcH) / 2;
-
-          ctx.drawImage(photo, srcX, srcY, srcW, srcH, hole.x, hole.y, hole.width, hole.height);
+          drawPhotoCover(ctx, photo, hole.x, hole.y, hole.width, hole.height);
         }
       });
     } else {
-      // Manual Presets Fallback
+      // Manual layout presets — center-crop each photo into its slot
       const activeFrame = useAppStore.getState().frames.find((f) => f.url === activeFrameUrl);
       const layoutStyle = activeFrame?.layoutStyle || (validPhotos.length === 4 ? 'strip-4' : validPhotos.length === 2 ? 'double-split' : 'single');
       const topM = activeFrame?.margin !== undefined ? activeFrame.margin : (layoutStyle === 'single' ? 0 : 30);
@@ -144,26 +254,26 @@ export default function ProsesPage() {
         const effectiveTop = topM || 36;
         const effectiveSide = sideM || 36;
         const bottomArea = layoutStyle === 'polaroid' ? 220 : effectiveTop;
-        ctx.drawImage(validPhotos[0], effectiveSide, effectiveTop, canvasWidth - effectiveSide * 2, canvasHeight - effectiveTop - bottomArea);
+        drawPhotoCover(ctx, validPhotos[0], effectiveSide, effectiveTop, canvasWidth - effectiveSide * 2, canvasHeight - effectiveTop - bottomArea);
       } else if (layoutStyle === 'double-split' || validPhotos.length === 2) {
         const subH = (canvasHeight - topM * 2 - gap) / 2;
         const subW = canvasWidth - sideM * 2;
-        ctx.drawImage(validPhotos[0], sideM, topM, subW, subH);
-        ctx.drawImage(validPhotos[1] || validPhotos[0], sideM, topM + subH + gap, subW, subH);
+        drawPhotoCover(ctx, validPhotos[0], sideM, topM, subW, subH);
+        drawPhotoCover(ctx, validPhotos[1] || validPhotos[0], sideM, topM + subH + gap, subW, subH);
       } else if (layoutStyle === 'triple-strip' || validPhotos.length === 3) {
         const subH = (canvasHeight - topM * 2 - gap * 2) / 3;
         const subW = canvasWidth - sideM * 2;
-        ctx.drawImage(validPhotos[0], sideM, topM, subW, subH);
-        ctx.drawImage(validPhotos[1] || validPhotos[0], sideM, topM + subH + gap, subW, subH);
-        ctx.drawImage(validPhotos[2] || validPhotos[0], sideM, topM + (subH + gap) * 2, subW, subH);
+        drawPhotoCover(ctx, validPhotos[0], sideM, topM, subW, subH);
+        drawPhotoCover(ctx, validPhotos[1] || validPhotos[0], sideM, topM + subH + gap, subW, subH);
+        drawPhotoCover(ctx, validPhotos[2] || validPhotos[0], sideM, topM + (subH + gap) * 2, subW, subH);
       } else if (layoutStyle === 'grid-4') {
         const colG = activeFrame?.gapX !== undefined ? activeFrame.gapX : gap;
         const subW = (canvasWidth - sideM * 2 - colG) / 2;
         const subH = (canvasHeight - topM * 2 - gap) / 2;
-        ctx.drawImage(validPhotos[0], sideM, topM, subW, subH);
-        ctx.drawImage(validPhotos[1] || validPhotos[0], sideM + subW + colG, topM, subW, subH);
-        ctx.drawImage(validPhotos[2] || validPhotos[0], sideM, topM + subH + gap, subW, subH);
-        ctx.drawImage(validPhotos[3] || validPhotos[0], sideM + subW + colG, topM + subH + gap, subW, subH);
+        drawPhotoCover(ctx, validPhotos[0], sideM, topM, subW, subH);
+        drawPhotoCover(ctx, validPhotos[1] || validPhotos[0], sideM + subW + colG, topM, subW, subH);
+        drawPhotoCover(ctx, validPhotos[2] || validPhotos[0], sideM, topM + subH + gap, subW, subH);
+        drawPhotoCover(ctx, validPhotos[3] || validPhotos[0], sideM + subW + colG, topM + subH + gap, subW, subH);
       } else if (layoutStyle === 'double-strip-6' || layoutStyle === 'grid-6') {
         const rowG = gap;
         const colG = activeFrame?.gapX !== undefined ? activeFrame.gapX : 50;
@@ -174,21 +284,19 @@ export default function ProsesPage() {
           const p0 = validPhotos[0];
           const p1 = validPhotos[1] || validPhotos[0];
           const p2 = validPhotos[2] || validPhotos[0];
-          ctx.drawImage(p0, sideM, topM, subW, subH);
-          ctx.drawImage(p1, sideM, topM + subH + rowG, subW, subH);
-          ctx.drawImage(p2, sideM, topM + (subH + rowG) * 2, subW, subH);
+          drawPhotoCover(ctx, p0, sideM, topM, subW, subH);
+          drawPhotoCover(ctx, p1, sideM, topM + subH + rowG, subW, subH);
+          drawPhotoCover(ctx, p2, sideM, topM + (subH + rowG) * 2, subW, subH);
           const rightX = sideM + subW + colG;
-          ctx.drawImage(p0, rightX, topM, subW, subH);
-          ctx.drawImage(p1, rightX, topM + subH + rowG, subW, subH);
-          ctx.drawImage(p2, rightX, topM + (subH + rowG) * 2, subW, subH);
+          drawPhotoCover(ctx, p0, rightX, topM, subW, subH);
+          drawPhotoCover(ctx, p1, rightX, topM + subH + rowG, subW, subH);
+          drawPhotoCover(ctx, p2, rightX, topM + (subH + rowG) * 2, subW, subH);
         } else {
           for (let r = 0; r < 3; r++) {
             for (let c = 0; c < 2; c++) {
               const idx = r * 2 + c;
               const photoImg = validPhotos[idx] || validPhotos[0];
-              const x = sideM + c * (subW + colG);
-              const y = topM + r * (subH + rowG);
-              ctx.drawImage(photoImg, x, y, subW, subH);
+              drawPhotoCover(ctx, photoImg, sideM + c * (subW + colG), topM + r * (subH + rowG), subW, subH);
             }
           }
         }
@@ -197,53 +305,91 @@ export default function ProsesPage() {
         const subW = canvasWidth - sideM * 2;
         for (let i = 0; i < 4; i++) {
           const photoImg = validPhotos[i] || validPhotos[0];
-          ctx.drawImage(photoImg, sideM, topM + i * (subH + gap), subW, subH);
+          drawPhotoCover(ctx, photoImg, sideM, topM + i * (subH + gap), subW, subH);
         }
       }
     }
 
-    // Reset filter for frame overlay layer
+    // Reset filter before drawing frame overlay
     ctx.filter = 'none';
+    setProgress(70);
 
     const finishProcess = async (finalImage) => {
       const latestSession = useAppStore.getState().currentSession;
-        
-      // Upload to Supabase Storage bucket (if available)
-          const uploadedUrl = await uploadResultImage(finalImage, latestSession.visitorName);
-      const activeImageUrl = uploadedUrl || finalImage;
+      const recordId = `rec_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
 
-      // Save database record and get record ID for QR code
-      const recordId = await saveSessionRecord({
-            ...latestSession,
-            finalResultImage: activeImageUrl,
-          });
-
-        const updatedSession = {
-          ...latestSession,
-          finalResultImage: activeImageUrl,
+      setSessionData({
+        finalResultImage: finalImage,
         recordId: recordId,
-        };
+      });
 
-        setSessionData({
-          finalResultImage: activeImageUrl,
-        recordId: recordId,
-        });
-
-          addHistoryRecord(updatedSession);
-
-        if (typeof window !== 'undefined') {
-          try {
-            sessionStorage.setItem('photobrut_last_result', activeImageUrl);
-          sessionStorage.setItem('photobrut_last_record_id', recordId);
-          } catch (e) {}
+      // Compress the final image before saving to reduce payload size
+      let imageToSave = finalImage;
+      try {
+        const img = await loadImageSafe(finalImage);
+        if (img) {
+          const compCanvas = document.createElement('canvas');
+          compCanvas.width = 1080;
+          compCanvas.height = 1920;
+          const compCtx = compCanvas.getContext('2d');
+          compCtx.drawImage(img, 0, 0, 1080, 1920);
+          imageToSave = compCanvas.toDataURL('image/jpeg', 0.85);
         }
+      } catch (e) {
+        // Use original if compression fails
+      }
 
-        setProgress(100);
+      // Save to server database FIRST, then update store
+      const record = {
+        id: recordId,
+        visitorName: latestSession.visitorName || 'Pengunjung Anonim',
+        themeName: latestSession.theme || 'Default',
+        category: latestSession.category || 'KARTUN 3D',
+        timestamp: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')} WIB`,
+        imageUrl: imageToSave,
+        createdAt: new Date().toISOString(),
+      };
+
+      try {
+        const res = await fetch('/api/history', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(record),
+        });
+        if (!res.ok) throw new Error(`History save failed: ${res.status}`);
+        console.log('[History] Saved to database successfully:', recordId);
+      } catch (err) {
+        console.error('[History] FAILED to save to database:', err);
+        // Fallback: save to localStorage so data survives page reload
+        try {
+          const existing = JSON.parse(localStorage.getItem('photobrut_offline_history') || '[]');
+          existing.unshift(record);
+          localStorage.setItem('photobrut_offline_history', JSON.stringify(existing));
+          console.log('[History] Saved to localStorage fallback');
+        } catch (e2) {
+          console.error('[History] localStorage fallback also failed:', e2);
+        }
+      }
+
+      // Update Zustand store
+      addHistoryRecord({
+        ...latestSession,
+        finalResultImage: imageToSave,
+        recordId: recordId,
+      });
+
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem('photobrut_last_result', imageToSave);
+          sessionStorage.setItem('photobrut_last_record_id', recordId);
+        } catch (e) {}
+      }
+
+      setProgress(100);
       setTimeout(() => router.push('/hasil'), 500);
     };
 
     const drawFallbackBorderAndFinish = () => {
-      // Draw Neo-Brutalist frame border fallback
       const strokeW = 32;
       ctx.lineWidth = strokeW;
       ctx.strokeStyle = '#0336FF';
@@ -269,13 +415,14 @@ export default function ProsesPage() {
       finishProcess(finalImage);
     };
 
-    // 4. LAYER 2 (Foreground Overlay): Draw PNG frame transparent overlay
+    // Draw frame overlay ON TOP of the photos
     if (imgFrame) {
       try {
         ctx.drawImage(imgFrame, 0, 0, canvasWidth, canvasHeight);
         const finalImage = canvas.toDataURL('image/jpeg', 0.9);
         finishProcess(finalImage);
-      } catch {
+      } catch (err) {
+        console.warn('[Composition] Frame draw failed:', err);
         drawFallbackBorderAndFinish();
       }
     } else {
@@ -284,70 +431,36 @@ export default function ProsesPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-white flex overflow-hidden">
-      {/* Hidden Canvas for Composition */}
+    <div className="relative min-h-screen w-full bg-white flex flex-col items-center justify-center overflow-hidden">
       <canvas ref={canvasRef} className="hidden" />
 
-      {/* ===== LEFT ACCENT SIDEBAR ===== */}
-      <div className="hidden md:flex w-16 lg:w-20 bg-brutal-grey border-r-4 border-brutal-black flex-col items-center justify-center relative">
-        <div className="w-8 h-8 bg-gray-400 rotate-45 border-2 border-brutal-black" />
+      <div className="text-center mb-8 md:mb-12">
+        <h1 className="text-5xl md:text-7xl lg:text-[110px] font-[family-name:var(--font-archivo)] uppercase tracking-tighter leading-[0.9]">
+          MEMPROSES
+        </h1>
+        <h1 className="text-5xl md:text-7xl lg:text-[110px] font-[family-name:var(--font-archivo)] uppercase tracking-tighter leading-[0.9]">
+          DATA VISUAL
+        </h1>
       </div>
 
-      {/* ===== MAIN CONTENT ===== */}
-      <div className="flex-1 flex flex-col items-center justify-center px-6 md:px-12 py-8 relative">
+      <div className="w-full max-w-xl h-0.5 bg-brutal-black mb-6" />
 
-        {/* ---- CORNER TERMINAL BADGES ---- */}
-        <div className="absolute top-4 left-4 md:top-6 md:left-6 terminal-badge shadow-[3px_3px_0_0_rgba(0,0,0,1)]">
-          SYS_STATUS: RENDERING MESH...
+      <p className="text-center text-sm md:text-base text-gray-500 max-w-xl mb-10 md:mb-14 tracking-wide leading-relaxed">
+        Please wait while the system constructs the high-fidelity geometry and applies structural styles. Do not disconnect the power source.
+      </p>
+
+      <div className="w-full max-w-2xl relative">
+        <div className="flex justify-end mb-2 items-center gap-3">
+          <span className="text-4xl md:text-5xl lg:text-6xl font-[family-name:var(--font-archivo)] tracking-tighter">
+            {progress}%
+          </span>
+          <div className="w-8 h-8 md:w-10 md:h-10 border-3 border-brutal-blue border-t-transparent rounded-full animate-spin" />
         </div>
-
-        <div className="absolute top-4 right-4 md:top-6 md:right-6 terminal-badge shadow-[3px_3px_0_0_rgba(0,0,0,1)]">
-          LATENCY: 12MS
-        </div>
-
-        <div className="absolute bottom-4 left-4 md:bottom-6 md:left-6 terminal-badge shadow-[3px_3px_0_0_rgba(0,0,0,1)]">
-          MEM: 4.2GB / 8.0GB
-        </div>
-
-        <div className="absolute bottom-4 right-4 md:bottom-6 md:right-6 terminal-badge shadow-[3px_3px_0_0_rgba(0,0,0,1)]">
-          APPLYING_STYLE: {progress}%
-        </div>
-
-        {/* ---- CENTERPIECE TEXT ---- */}
-        <div className="text-center mb-8 md:mb-12">
-          <h1 className="text-5xl md:text-7xl lg:text-[110px] font-[family-name:var(--font-archivo)] uppercase tracking-tighter leading-[0.9]">
-            MEMPROSES
-          </h1>
-          <h1 className="text-5xl md:text-7xl lg:text-[110px] font-[family-name:var(--font-archivo)] uppercase tracking-tighter leading-[0.9]">
-            DATA VISUAL
-          </h1>
-        </div>
-
-        {/* Divider Line */}
-        <div className="w-full max-w-xl h-0.5 bg-brutal-black mb-6" />
-
-        {/* Description Text */}
-        <p className="text-center text-sm md:text-base text-gray-500 max-w-xl mb-10 md:mb-14 tracking-wide leading-relaxed">
-          Please wait while the system constructs the high-fidelity geometry and applies structural styles. Do not disconnect the power source.
-        </p>
-
-        {/* ---- PROGRESS BAR ---- */}
-        <div className="w-full max-w-2xl relative">
-          {/* Percentage Label */}
-          <div className="flex justify-end mb-2 items-center gap-3">
-            <span className="text-4xl md:text-5xl lg:text-6xl font-[family-name:var(--font-archivo)] tracking-tighter">
-              {progress}%
-            </span>
-            <div className="w-8 h-8 md:w-10 md:h-10 border-3 border-brutal-blue border-t-transparent rounded-full animate-spin" />
-          </div>
-
-          {/* Bar */}
-          <div className="w-full h-14 md:h-16 border-4 border-brutal-black bg-white relative shadow-[6px_6px_0_0_rgba(0,0,0,1)]">
-            <div
-              className="absolute top-0 left-0 h-full bg-brutal-blue transition-all duration-300 ease-out"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+        <div className="w-full h-14 md:h-16 border-4 border-brutal-black bg-white relative shadow-[6px_6px_0_0_rgba(0,0,0,1)]">
+          <div
+            className="absolute top-0 left-0 h-full bg-brutal-blue transition-all duration-300 ease-out"
+            style={{ width: `${progress}%` }}
+          />
         </div>
       </div>
     </div>

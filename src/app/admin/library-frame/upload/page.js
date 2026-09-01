@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 export default function UploadFrameWorkspace() {
   const router = useRouter();
   const addFrame = useAppStore((state) => state.addFrame);
+  const categories = useAppStore((state) => state.categories);
   const [frameName, setFrameName] = useState('');
   const [category, setCategory] = useState('KARTUN 3D');
   const [cutCount, setCutCount] = useState(1);
@@ -121,8 +122,9 @@ export default function UploadFrameWorkspace() {
               onChange={(e) => setCategory(e.target.value)}
               className="w-full p-2 text-xs font-semibold text-gray-800 border border-gray-200 rounded-lg bg-gray-50/50 focus:bg-white focus:outline-none focus:border-[#0024C1] transition-colors cursor-pointer"
             >
-              <option value="KARTUN 3D">KARTUN 3D</option>
-              <option value="PROFESI">PROFESI</option>
+              {categories.filter((c) => c.isActive).map((cat) => (
+                <option key={cat.id} value={cat.name}>{cat.name}</option>
+              ))}
             </select>
           </div>
 

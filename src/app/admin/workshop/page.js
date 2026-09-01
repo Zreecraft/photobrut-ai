@@ -3,23 +3,37 @@
 import { useState, useRef, useCallback, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  Save, Image as ImageIcon, Loader2, Upload, Wand2,
+  Save, Image as ImageIcon, Loader2, Upload, UploadCloud, Wand2,
   CheckCircle2, XCircle, ChevronDown, AlertTriangle, ChevronRight,
   Camera, RotateCcw, Video, VideoOff,
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import Toast from '@/components/Toast';
+import { closestAspectRatio, mapToTensorArtResolution } from '@/utils/resolutionMapper';
 
-const PROMPT_PRESETS = [
-  { label: '🎬 3D Pixar Masterpiece', prompt: '3D Pixar Animation style, ultra-detailed 3D character portrait, soft cinematic studio lighting, smooth clay toon skin, vibrant eye catchlights, Octane Render 8K, Disney Pixar movie poster quality' },
-  { label: '🎨 Studio Ghibli Anime', prompt: 'Studio Ghibli anime aesthetic, masterpiece digital painting, clean hand-drawn ink line art, lush vibrant colors, dreamy ambient lighting, Hayao Miyazaki anime style, 8k resolution' },
-  { label: '⚡ Cyberpunk Neon', prompt: 'Epic Cyberpunk aesthetic, glowing neon cyan and magenta rim lights, high-tech futuristic suit with glowing accents, dramatic cinematic portrait, volumetric haze, hyper-realistic 8k render' },
-  { label: '🏆 Heroic Studio Portrait', prompt: 'Heroic professional studio portrait, dramatic dual-tone rim lighting, gold and deep blue studio backdrop, sharp focus, metallic reflections, ultra-detailed 8k photography' },
-  { label: '💥 Neo-Brutalist Pop Art', prompt: 'Bold Neo-Brutalist Pop Art illustration, high contrast duotone poster art, vintage 90s street art aesthetic, sharp halftone dot textures, vibrant electric colors' },
-];
+const CATEGORY_PROMPT_PRESETS = {
+  'KARTUN 3D': [
+    { label: '🎬 3D Pixar Masterpiece', prompt: '3D Pixar Animation style, ultra-detailed 3D character portrait, soft cinematic studio lighting, smooth clay toon skin, vibrant eye catchlights, Octane Render 8K, Disney Pixar movie poster quality' },
+    { label: '🎨 Studio Ghibli Anime', prompt: 'Studio Ghibli anime aesthetic, masterpiece digital painting, clean hand-drawn ink line art, lush vibrant colors, dreamy ambient lighting, Hayao Miyazaki anime style, 8k resolution' },
+    { label: '🦸 Marvel Comic Style', prompt: 'Marvel Comics illustration style, bold dynamic ink outlines, cel shading with vivid color palette, dramatic superhero lighting, high-detail comic book panel art, halftone dot textures, cinematic comic cover quality' },
+    { label: '🌸 Kyoto Animation (KyoAni)', prompt: 'Kyoto Animation style, soft pastel color palette, delicate gradient shading, expressive large eyes with detailed highlights, clean line art, warm ambient lighting, high-quality Japanese anime aesthetic, 8K detail' },
+    { label: '📼 90s Vintage Anime', prompt: '1990s retro anime aesthetic, VHS grain texture overlay, muted warm color palette, soft cel shading, classic hand-drawn look, nostalgic anime screencap style, CRT scanline undertones, retro Japanese animation quality' },
+    { label: '🕷️ Spider-Verse Style', prompt: 'Spider-Verse animation style, mixed media collage aesthetic, Ben-Day halftone dots, chromatic aberration, glitch art elements, bold graphic novel linework, vibrant neon color splashes, offset misaligned layers, cutting-edge stylized 3D render' },
+  ],
+  'PROFESI': [
+    { label: '👮 Polisi / Police Officer', prompt: 'Wearing professional police uniform with detailed metallic badge, formal law enforcement attire, crisp navy blue uniform with insignia, police cap, authoritative yet friendly portrait, studio lighting, photorealistic 8K' },
+    { label: '🩺 Dokter / Doctor', prompt: 'Wearing professional white doctor lab coat with stethoscope, medical professional attire, clean clinical look, hospital background bokeh, warm trustworthy portrait lighting, photorealistic 8K medical portrait' },
+    { label: '🧑‍🚒 Pemadam Kebakaran / Firefighter', prompt: 'Wearing professional firefighter turnout gear, reflective safety stripes, fire helmet, protective breathing apparatus visible, bold heroic stance, dramatic warm lighting, photorealistic 8K portrait' },
+    { label: '🧑‍✈️ Pilot Penerbangan', prompt: 'Wearing professional airline pilot uniform, navy blazer with gold epaulets, pilot cap with wings insignia, aviator sunglasses, confident aviation professional portrait, airport bokeh background, photorealistic 8K' },
+    { label: '🧑‍🚀 Astronot / Astronaut', prompt: 'Wearing detailed NASA-style space suit, reflective visor helmet, mission patches and American flag badge, cosmic starfield background, dramatic rim lighting from Earth glow, photorealistic 8K space portrait' },
+    { label: '👨‍🍳 Chef / Master Cook', prompt: 'Wearing professional white chef uniform with tall toque blanche hat, double-breasted chef jacket, kitchen background with warm ambient light, confident culinary master portrait, photorealistic 8K' },
+  ],
+};
 
 const MODEL_OPTIONS = [
-  { value: 'photomaker', label: 'PhotoMaker — Face Style Transfer', badge: 'Image-to-Image', badgeTone: 'blue' },
+  { value: 'smart_edit_wan27', label: 'Wan 2.7', badge: '11 credits', badgeTone: 'green' },
+  { value: 'smart_edit_wan27_pro', label: 'Wan 2.7 Pro', badge: '28 credits', badgeTone: 'amber' },
+  { value: 'smart_edit_nano_banana2', label: 'Nano Banana 2', badge: '54 credits', badgeTone: 'blue' },
 ];
 
 function ModelBadge({ tone, children }) {
@@ -109,11 +123,9 @@ function ModelDropdown({ model, setModel }) {
 }
 
 // =========================================================================
-// WEBCAM CAPTURE PANEL
-// Menggantikan tombol "Sampel Pria/Wanita" — testing sekarang pakai foto
-// real-time dari kamera, persis alur yang bakal dipakai pengunjung di kiosk.
+// WEBCAM CAPTURE PANEL — preserves original aspect ratio (no square crop)
 // =========================================================================
-function WebcamCapturePanel({ onCapture, capturedPhoto, onRetake }) {
+function WebcamCapturePanel({ onCapture, capturedPhoto, onRetake, onDimensionsMeasured }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -137,7 +149,7 @@ function WebcamCapturePanel({ onCapture, capturedPhoto, onRetake }) {
     setIsVideoReady(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
+        video: { facingMode: 'user', width: { ideal: 1080 }, height: { ideal: 1920 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -181,22 +193,28 @@ function WebcamCapturePanel({ onCapture, capturedPhoto, onRetake }) {
       return;
     }
 
-    const size = Math.min(video.videoWidth, video.videoHeight);
-    canvas.width = size;
-    canvas.height = size;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+
+    // Capture full frame — preserve original aspect ratio, no square crop
+    canvas.width = vw;
+    canvas.height = vh;
     const ctx = canvas.getContext('2d');
 
-    // Crop tengah jadi square, mirror horizontal biar natural kayak cermin
-    const offsetX = (video.videoWidth - size) / 2;
-    const offsetY = (video.videoHeight - size) / 2;
+    // Mirror horizontal biar natural kayak cermin
     ctx.save();
-    ctx.translate(size, 0);
+    ctx.translate(vw, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(video, offsetX, offsetY, size, size, 0, 0, size, size);
+    ctx.drawImage(video, 0, 0, vw, vh);
     ctx.restore();
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     onCapture(dataUrl);
+
+    if (onDimensionsMeasured) {
+      onDimensionsMeasured(vw, vh);
+    }
+
     stopCamera();
   };
 
@@ -212,7 +230,8 @@ function WebcamCapturePanel({ onCapture, capturedPhoto, onRetake }) {
       {/* Video SELALU dirender (tidak pernah di-unmount) supaya stream kamera
           bisa langsung terpasang begitu getUserMedia berhasil. Kita cuma
           sembunyikan/tampilkan pakai class, bukan conditional return. */}
-      <div className="relative aspect-square rounded-lg overflow-hidden bg-gray-950 border-2 border-[#0024C1]">
+      <div className="relative rounded-lg overflow-hidden bg-gray-950 border-2 border-[#0024C1]"
+           style={!showLiveView && capturedPhoto ? {} : { aspectRatio: '9/16' }}>
         <video
           ref={videoRef}
           autoPlay
@@ -299,16 +318,26 @@ function WorkshopContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const addTheme = useAppStore((state) => state.addTheme);
+  const categories = useAppStore((state) => state.categories);
+  const aiPresets = useAppStore((state) => state.aiPresets);
 
   const initialCategory = searchParams.get('category') || 'KARTUN 3D';
   const initialName = searchParams.get('name') || '';
   const initialPrompt = searchParams.get('prompt') || '';
+  const initialToolName = searchParams.get('toolName') || 'smart_edit_wan27';
 
   const [category, setCategory] = useState(initialCategory);
   const [themeName, setThemeName] = useState(initialName);
   const [prompt, setPrompt] = useState(initialPrompt);
-  const [model, setModel] = useState('photomaker');
+  const [model, setModel] = useState(initialToolName);
   const [capturedPhoto, setCapturedPhoto] = useState('');
+
+  // Aspect ratio tracking — preserves source photo dimensions for AI generation
+  const [capturedWidth, setCapturedWidth] = useState(0);
+  const [capturedHeight, setCapturedHeight] = useState(0);
+  const [detectedAspectRatio, setDetectedAspectRatio] = useState('9:16');
+  const [targetWidth, setTargetWidth] = useState(576);
+  const [targetHeight, setTargetHeight] = useState(1024);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [genProgress, setGenProgress] = useState(0);
@@ -320,13 +349,74 @@ function WorkshopContent() {
   const [attemptLog, setAttemptLog] = useState([]);
   const [showDebug, setShowDebug] = useState(false);
 
+  // Dynamic presets — load from database first, fallback to hardcoded
+  const dbPresets = aiPresets
+    .filter((p) => p.category === category && p.isActive)
+    .map((p) => ({ label: p.label, prompt: p.prompt }));
+  const currentPresets = dbPresets.length > 0
+    ? dbPresets
+    : (CATEGORY_PROMPT_PRESETS[category] || CATEGORY_PROMPT_PRESETS['KARTUN 3D']);
+
   const handleAddPresetTag = (presetPrompt) => {
     setPrompt((prev) => (prev ? `${prev}, ${presetPrompt}` : presetPrompt));
   };
 
+  const handleDimensionsMeasured = (width, height) => {
+    setCapturedWidth(width);
+    setCapturedHeight(height);
+    setDetectedAspectRatio(closestAspectRatio(width, height));
+    // Map to Tensor.art-compatible resolution (multiples of 8)
+    const mapped = mapToTensorArtResolution(width, height);
+    setTargetWidth(mapped.width);
+    setTargetHeight(mapped.height);
+    setDetectedAspectRatio(mapped.aspectRatio);
+  };
+
+  const handleCapture = (dataUrl) => {
+    setCapturedPhoto(dataUrl);
+  };
+
+  const handleFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
+      setToastMessage('Format tidak didukung. Gunakan file PNG atau JPG.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target.result;
+      setCapturedPhoto(dataUrl);
+
+      const img = new Image();
+      img.onload = () => {
+        handleDimensionsMeasured(img.naturalWidth, img.naturalHeight);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+
+    e.target.value = '';
+  };
+
+  const handleRetake = () => {
+    setCapturedPhoto('');
+    setCapturedWidth(0);
+    setCapturedHeight(0);
+    setDetectedAspectRatio('9:16');
+    setTargetWidth(576);
+    setTargetHeight(1024);
+    setPreviewUrl('');
+    setLastError('');
+    setLastProvider('');
+    setAttemptLog([]);
+  };
+
   const handleGenerate = async () => {
     if (!capturedPhoto) {
-      setToastMessage('Ambil foto lewat kamera terlebih dahulu.');
+      setToastMessage('Ambil foto dari kamera atau upload file terlebih dahulu.');
       return;
     }
 
@@ -344,7 +434,15 @@ function WorkshopContent() {
       const res = await fetch('/api/generate-ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, category, model, imageBase64: capturedPhoto }),
+        body: JSON.stringify({
+          prompt,
+          category,
+          model,
+          imageBase64: capturedPhoto,
+          aspectRatio: detectedAspectRatio,
+          targetWidth,
+          targetHeight,
+        }),
       });
       const data = await res.json();
       setAttemptLog(data?.attemptLog || []);
@@ -368,20 +466,29 @@ function WorkshopContent() {
   };
 
   const handleSave = async () => {
-    if (isSubmitting || !previewUrl) return;
+    if (isSubmitting || (!previewUrl && !capturedPhoto)) return;
     setIsSubmitting(true);
 
     addTheme({
       category,
       name: themeName.trim() ? themeName.trim().toUpperCase() : 'STYLE AI BARU',
       prompt: prompt.trim() || 'Custom AI Visual Style',
-      url: previewUrl,
+      url: previewUrl || capturedPhoto,
+      toolName: model,
+      aspectRatio: detectedAspectRatio,
+      sourceWidth: capturedWidth,
+      sourceHeight: capturedHeight,
       isActive: true,
     });
 
     setToastMessage('Style berhasil disimpan ke Library!');
     setTimeout(() => router.push('/admin/photo-ai'), 1000);
   };
+
+  // Compute CSS aspect ratio for preview panels — matches captured photo dimensions
+  const previewAspectRatio = (capturedWidth && capturedHeight)
+    ? `${capturedWidth} / ${capturedHeight}`
+    : '3 / 4';
 
   return (
     <div className="space-y-6">
@@ -394,7 +501,7 @@ function WorkshopContent() {
           Creation Workshop & AI Style Tester
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">
-          Ambil foto lewat kamera, atur style & prompt AI, lalu uji coba sebelum disimpan ke Style Library Kiosk.
+          Ambil foto dari kamera atau upload file, atur style & prompt AI, lalu uji coba sebelum disimpan ke Style Library Kiosk.
         </p>
       </div>
 
@@ -417,16 +524,56 @@ function WorkshopContent() {
               <div className="max-w-[280px] mx-auto">
                 <WebcamCapturePanel
                   capturedPhoto={capturedPhoto}
-                  onCapture={setCapturedPhoto}
-                  onRetake={() => setCapturedPhoto('')}
+                  onCapture={handleCapture}
+                  onRetake={handleRetake}
+                  onDimensionsMeasured={handleDimensionsMeasured}
                 />
+
+                {/* Separator & Upload Button */}
+                {!capturedPhoto && (
+                  <>
+                    <div className="flex items-center gap-3 my-3">
+                      <div className="flex-1 h-px bg-gray-200" />
+                      <span className="text-[10px] text-gray-400 font-medium">atau</span>
+                      <div className="flex-1 h-px bg-gray-200" />
+                    </div>
+                    <label className="w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 border border-gray-200 bg-gray-50 hover:bg-gray-100 rounded-lg py-2 transition-colors cursor-pointer">
+                      <UploadCloud size={14} />
+                      <span>Tambah Foto dari File</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        className="hidden"
+                        onChange={handleFileUpload}
+                      />
+                    </label>
+                    <p className="text-[9px] text-gray-400 text-center mt-1.5">
+                      Format: PNG atau JPG saja
+                    </p>
+                  </>
+                )}
               </div>
+
+              {/* Aspect Ratio Info Badge */}
+              {capturedPhoto && capturedWidth > 0 && (
+                <div className="mt-3 flex items-center justify-center gap-3 text-[10px] font-mono text-gray-500 flex-wrap">
+                  <span className="bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
+                    Source: {capturedWidth}x{capturedHeight}
+                  </span>
+                  <span className="bg-blue-50 text-[#0024C1] px-2 py-0.5 rounded border border-blue-200 font-bold">
+                    {detectedAspectRatio}
+                  </span>
+                  <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded border border-emerald-200 font-bold">
+                    Target: {targetWidth}x{targetHeight}
+                  </span>
+                </div>
+              )}
             </div>
 
             {!capturedPhoto && (
               <div className="mx-4.5 mb-4.5 flex items-start gap-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-2">
                 <AlertTriangle size={13} className="shrink-0 mt-0.5" />
-                <span>Nyalakan kamera dan jepret foto terlebih dahulu sebelum generate AI.</span>
+                <span>Ambil foto dari kamera atau upload file PNG/JPG terlebih dahulu sebelum generate AI.</span>
               </div>
             )}
           </section>
@@ -460,8 +607,15 @@ function WorkshopContent() {
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full p-2 text-xs font-bold border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:outline-none focus:border-[#0024C1] text-gray-800 cursor-pointer"
                   >
-                    <option value="KARTUN 3D">KARTUN 3D</option>
-                    <option value="PROFESI">PROFESI</option>
+                    {categories.filter((c) => c.isActive).map((cat) => (
+                      <option key={cat.id} value={cat.name}>{cat.name}</option>
+                    ))}
+                    {categories.filter((c) => c.isActive).length === 0 && (
+                      <>
+                        <option value="KARTUN 3D">KARTUN 3D</option>
+                        <option value="PROFESI">PROFESI</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>
@@ -471,18 +625,19 @@ function WorkshopContent() {
                 <label className="block text-[11px] font-medium text-gray-600 mb-1.5">Model Engine AI (Provider)</label>
                 <ModelDropdown model={model} setModel={setModel} />
                 <p className="text-[10px] text-gray-400 mt-1.5">
-                  Kalau provider pilihan gagal (kuota habis / error), sistem otomatis coba provider lain sebagai fallback.
+                  Model AI yang digunakan untuk generate style ini. Setiap theme bisa pakai model berbeda.
                 </p>
               </div>
 
+              {/* DYNAMIC PRESET STYLE MODIFIERS — changes with category */}
               <div>
                 <label className="block text-[11px] font-medium text-gray-600 mb-1.5">
                   Preset Style Modifiers <span className="font-normal text-gray-400">(klik untuk menambahkan ke prompt)</span>
                 </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {PROMPT_PRESETS.map((p, idx) => (
+                  {currentPresets.map((p, idx) => (
                     <button
-                      key={idx}
+                      key={`${category}-${idx}`}
                       type="button"
                       onClick={() => handleAddPresetTag(p.prompt)}
                       className="bg-blue-50 hover:bg-blue-100 text-[#0024C1] border border-blue-200 text-[10px] font-semibold px-2.5 py-1 rounded-md transition-colors cursor-pointer"
@@ -528,7 +683,8 @@ function WorkshopContent() {
 
             <div className="p-4.5 space-y-3">
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-gray-950 border-2 border-gray-800 rounded-xl h-56 sm:h-64 relative flex items-center justify-center overflow-hidden p-1.5 shadow-inner">
+                <div className="bg-gray-950 border-2 border-gray-800 rounded-xl relative flex items-center justify-center overflow-hidden p-1.5 shadow-inner"
+                     style={{ aspectRatio: previewAspectRatio }}>
                   {capturedPhoto ? (
                     <img src={capturedPhoto} alt="Foto Acuan" className="w-full h-full object-contain rounded-lg" />
                   ) : (
@@ -542,7 +698,8 @@ function WorkshopContent() {
                   </span>
                 </div>
 
-                <div className="bg-gray-950 border-2 border-blue-900/60 rounded-xl h-56 sm:h-64 relative flex items-center justify-center overflow-hidden p-1.5 shadow-inner">
+                <div className="bg-gray-950 border-2 border-blue-900/60 rounded-xl relative flex items-center justify-center overflow-hidden p-1.5 shadow-inner"
+                     style={{ aspectRatio: previewAspectRatio }}>
                   {isGenerating ? (
                     <div className="text-center flex flex-col items-center justify-center text-white space-y-2.5 px-3">
                       <Loader2 size={30} className="animate-spin text-blue-500" />
@@ -604,7 +761,7 @@ function WorkshopContent() {
               )}
 
               <div className="bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-[11px] text-gray-600 font-medium">
-                <span className="font-bold text-gray-900">Petunjuk:</span> Jepret foto lewat kamera di Langkah 1, atur style di Langkah 2, lalu tekan <strong className="text-amber-600">&quot;Generate AI Test&quot;</strong>. Setelah hasil memuaskan, tekan <strong className="text-[#0024C1]">&quot;Simpan ke Style Library&quot;</strong>.
+                <span className="font-bold text-gray-900">Petunjuk:</span> Jepret foto dari kamera atau upload file PNG/JPG. Foto upload bisa langsung disimpan. Untuk foto kamera, tekan <strong className="text-amber-600">&quot;Generate AI Test&quot;</strong> dulu untuk menghasilkan preview style, lalu tekan <strong className="text-[#0024C1]">&quot;Simpan ke Style Library&quot;</strong>.
               </div>
 
               <div className="space-y-2 pt-1">
@@ -621,7 +778,7 @@ function WorkshopContent() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={isGenerating || isSubmitting || !previewUrl}
+                  disabled={isGenerating || isSubmitting || (!previewUrl && !capturedPhoto)}
                   className="w-full bg-[#0024C1] text-white py-3 text-xs md:text-sm font-bold rounded-lg shadow-2xs hover:bg-blue-800 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 font-[family-name:var(--font-archivo)] uppercase"
                 >
                   {isSubmitting ? (

@@ -2,15 +2,17 @@
 
     import Link from 'next/link';
     import { usePathname } from 'next/navigation';
-    import { LayoutDashboard, Image as ImageIcon, Sparkles, LogOut } from 'lucide-react';
+    import { LayoutDashboard, Image as ImageIcon, Sparkles, Tag, LogOut, Wand2 } from 'lucide-react';
 
     export default function AdminLayout({ children }) {
     const pathname = usePathname();
 
     const navItems = [
         { href: '/admin', label: 'Live History', icon: LayoutDashboard },
+        { href: '/admin/categories', label: 'Categories', icon: Tag },
         { href: '/admin/library-frame', label: 'Library Frames', icon: ImageIcon },
         { href: '/admin/photo-ai', label: 'Style Library', icon: Sparkles },
+        { href: '/admin/preset-generator', label: 'Preset Generator', icon: Wand2 },
     ];
 
     return (

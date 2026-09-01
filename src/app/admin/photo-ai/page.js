@@ -6,8 +6,15 @@ import { Plus, CheckCircle, XCircle, Edit, Trash2, Sparkles, UploadCloud, Loader
 import { useAppStore } from '@/store/useAppStore';
 import Toast from '@/components/Toast';
 
+const MODEL_LABELS = {
+  'smart_edit_wan27': 'Wan 2.7',
+  'smart_edit_wan27_pro': 'Wan 2.7 Pro',
+  'smart_edit_nano_banana2': 'Nano Banana 2',
+};
+
 export default function StyleLibrary() {
   const themes = useAppStore((state) => state.themes);
+  const categories = useAppStore((state) => state.categories);
   const addTheme = useAppStore((state) => state.addTheme);
   const toggleThemeStatus = useAppStore((state) => state.toggleThemeStatus);
   const deleteTheme = useAppStore((state) => state.deleteTheme);
@@ -129,7 +136,7 @@ export default function StyleLibrary() {
 
       {/* CATEGORY FILTER TABS */}
       <div className="flex items-center gap-2 mb-5">
-        {['SEMUA', 'KARTUN 3D', 'PROFESI'].map((cat) => (
+        {['SEMUA', ...categories.filter((c) => c.isActive).map((c) => c.name)].map((cat) => (
           <button
             key={cat}
             type="button"
@@ -181,7 +188,12 @@ export default function StyleLibrary() {
                 <div className="absolute top-2 left-2 bg-blue-50 text-[#0024C1] text-[10px] px-2 py-0.5 rounded font-bold border border-blue-200">
                   {theme.category}
                 </div>
-                <div className="absolute top-2 right-2">
+                <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                  {theme.toolName && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border bg-amber-50 text-amber-700 border-amber-200">
+                      {MODEL_LABELS[theme.toolName] || theme.toolName}
+                    </span>
+                  )}
                   <span className={`text-[10px] px-2 py-0.5 rounded font-semibold border ${
                     theme.isActive
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -218,7 +230,7 @@ export default function StyleLibrary() {
                 {/* ACTION BUTTONS: TEST IN WORKSHOP, EDIT & DELETE */}
                 <div className="pt-3 mt-3 border-t border-gray-100 flex items-center justify-between gap-1">
                   <Link
-                    href={`/admin/workshop?name=${encodeURIComponent(theme.name)}&category=${encodeURIComponent(theme.category)}&prompt=${encodeURIComponent(theme.prompt)}`}
+                    href={`/admin/workshop?name=${encodeURIComponent(theme.name)}&category=${encodeURIComponent(theme.category)}&prompt=${encodeURIComponent(theme.prompt)}&toolName=${encodeURIComponent(theme.toolName || 'smart_edit_wan27')}`}
                     className="text-[10px] font-bold text-[#0024C1] bg-blue-50 border border-blue-200 px-2 py-1 rounded hover:bg-blue-100 transition-colors flex items-center gap-1"
                     title="Uji coba style ini di Workshop"
                   >
@@ -279,8 +291,9 @@ export default function StyleLibrary() {
                 onChange={(e) => setNewCategory(e.target.value)}
                 className="w-full p-2 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-[#0024C1]"
               >
-                <option value="KARTUN 3D">KARTUN 3D</option>
-                <option value="PROFESI">PROFESI</option>
+                {categories.filter((c) => c.isActive).map((cat) => (
+                  <option key={cat.id} value={cat.name}>{cat.name}</option>
+                ))}
               </select>
             </div>
 
@@ -356,8 +369,9 @@ export default function StyleLibrary() {
                 onChange={(e) => setEditCategory(e.target.value)}
                 className="w-full p-2 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-[#0024C1]"
               >
-                <option value="KARTUN 3D">KARTUN 3D</option>
-                <option value="PROFESI">PROFESI</option>
+                {categories.filter((c) => c.isActive).map((cat) => (
+                  <option key={cat.id} value={cat.name}>{cat.name}</option>
+                ))}
               </select>
             </div>
 

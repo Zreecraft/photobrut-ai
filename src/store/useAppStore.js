@@ -1,30 +1,81 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import * as api from '@/lib/api';
 
 export const useAppStore = create(
   persist(
     (set, get) => ({
-      // Admin Data (Empty by default as requested)
       frames: [],
       themes: [],
+      categories: [],
+      aiPresets: [],
       history: [],
+      dataLoaded: false,
 
-      // Kiosk Session Data (Temporary)
       currentSession: {
         category: '',
         theme: '',
+        themePrompt: '',
+        toolName: 'smart_edit_wan27',
         visitorName: '',
         faceMode: 'asli',
         filterMode: 'normal',
         capturedImage: null,
         capturedImages: [],
+        capturedWidth: 0,
+        capturedHeight: 0,
         cutCount: 1,
         frameUrl: '',
         finalResultImage: null,
         recordId: null,
       },
 
-      // Actions for Frames
+      loadDataFromServer: async () => {
+        try {
+          const [frames, themes, categories, aiPresets, history] = await Promise.all([
+            api.fetchAllFrames().catch(() => []),
+            api.fetchAllThemes().catch(() => []),
+            api.fetchAllCategories().catch(() => []),
+            api.fetchAllAiPresets().catch(() => []),
+            api.fetchAllHistory().catch(() => []),
+          ]);
+
+          // Merge any offline history records that were saved to localStorage
+          // when the API was unavailable
+          let mergedHistory = [...history];
+          try {
+            const offlineRecords = JSON.parse(localStorage.getItem('photobrut_offline_history') || '[]');
+            if (offlineRecords.length > 0) {
+              const existingIds = new Set(history.map((h) => h.id));
+              const newOffline = offlineRecords.filter((r) => !existingIds.has(r.id));
+
+              // Re-upload offline records to the server database
+              for (const record of newOffline) {
+                try {
+                  await api.createHistoryRecord(record);
+                  mergedHistory.unshift(record);
+                } catch (e) {
+                  console.warn('Failed to re-upload offline record:', e);
+                  mergedHistory.unshift(record);
+                }
+              }
+
+              // Clear offline storage after successful merge
+              if (newOffline.length > 0) {
+                localStorage.removeItem('photobrut_offline_history');
+              }
+            }
+          } catch (e) {
+            console.warn('Failed to read offline history:', e);
+          }
+
+          set({ frames, themes, categories, aiPresets, history: mergedHistory, dataLoaded: true });
+        } catch (err) {
+          console.warn('Failed to load data from server:', err);
+          set({ dataLoaded: true });
+        }
+      },
+
       setFrames: (frames) =>
         set({ frames: Array.isArray(frames) ? frames : [] }),
 
@@ -44,13 +95,9 @@ export const useAppStore = create(
             isActive: typeof frame === 'object' && frame.isActive !== undefined ? frame.isActive : true,
           };
 
-          import('@/app/lib/supabase').then(({ saveFrameRecord }) => {
-            saveFrameRecord(newFrame).catch(() => {});
-          });
+          api.createFrame(newFrame).catch(() => {});
 
-          return {
-            frames: [...state.frames, newFrame],
-          };
+          return { frames: [...state.frames, newFrame] };
         }),
 
       updateFrame: (id, updatedData) =>
@@ -58,9 +105,7 @@ export const useAppStore = create(
           const updatedFrames = state.frames.map((f) => {
             if (f.id === id) {
               const merged = { ...f, ...updatedData };
-              import('@/app/lib/supabase').then(({ saveFrameRecord }) => {
-                saveFrameRecord(merged).catch(() => {});
-              });
+              api.updateFrame(id, merged).catch(() => {});
               return merged;
             }
             return f;
@@ -70,12 +115,8 @@ export const useAppStore = create(
 
       deleteFrame: (id) =>
         set((state) => {
-          import('@/app/lib/supabase').then(({ deleteFrameRecordFromDB }) => {
-            deleteFrameRecordFromDB(id).catch(() => {});
-          });
-          return {
-            frames: state.frames.filter((f) => f.id !== id),
-          };
+          api.deleteFrame(id).catch(() => {});
+          return { frames: state.frames.filter((f) => f.id !== id) };
         }),
 
       toggleFrameStatus: (id) =>
@@ -83,9 +124,7 @@ export const useAppStore = create(
           const updatedFrames = state.frames.map((f) => {
             if (f.id === id) {
               const merged = { ...f, isActive: !f.isActive };
-              import('@/app/lib/supabase').then(({ saveFrameRecord }) => {
-                saveFrameRecord(merged).catch(() => {});
-              });
+              api.updateFrame(id, merged).catch(() => {});
               return merged;
             }
             return f;
@@ -93,45 +132,130 @@ export const useAppStore = create(
           return { frames: updatedFrames };
         }),
 
-      // Actions for Themes
       addTheme: (themeData) =>
-        set((state) => ({
-          themes: [
-            ...state.themes,
-            {
-              id: Date.now().toString(),
-              category: themeData.category || 'KARTUN 3D',
-              name: themeData.name || 'STYLE BARU',
-              prompt: themeData.prompt || '',
-              url: themeData.url || '',
-              cutCount: themeData.cutCount ? Number(themeData.cutCount) : 1,
-              isActive: themeData.isActive !== undefined ? themeData.isActive : true,
-            },
-          ],
-        })),
+        set((state) => {
+          const newTheme = {
+            id: Date.now().toString(),
+            category: themeData.category || 'KARTUN 3D',
+            name: themeData.name || 'STYLE BARU',
+            prompt: themeData.prompt || '',
+            url: themeData.url || '',
+            toolName: themeData.toolName || 'smart_edit_wan27',
+            cutCount: themeData.cutCount ? Number(themeData.cutCount) : 1,
+            isActive: themeData.isActive !== undefined ? themeData.isActive : true,
+          };
+
+          api.createTheme(newTheme).catch(() => {});
+
+          return { themes: [...state.themes, newTheme] };
+        }),
 
       updateTheme: (id, updatedData) =>
-        set((state) => ({
-          themes: state.themes.map((t) =>
-            t.id === id ? { ...t, ...updatedData } : t
-          ),
-        })),
+        set((state) => {
+          const updatedThemes = state.themes.map((t) => {
+            if (t.id === id) {
+              const merged = { ...t, ...updatedData };
+              api.updateTheme(id, merged).catch(() => {});
+              return merged;
+            }
+            return t;
+          });
+          return { themes: updatedThemes };
+        }),
 
       deleteTheme: (id) =>
-        set((state) => ({
-          themes: state.themes.filter((t) => t.id !== id),
-        })),
+        set((state) => {
+          api.deleteTheme(id).catch(() => {});
+          return { themes: state.themes.filter((t) => t.id !== id) };
+        }),
 
       toggleThemeStatus: (id) =>
-        set((state) => ({
-          themes: state.themes.map((t) =>
-            t.id === id ? { ...t, isActive: !t.isActive } : t
-          ),
-        })),
+        set((state) => {
+          const updatedThemes = state.themes.map((t) => {
+            if (t.id === id) {
+              const merged = { ...t, isActive: !t.isActive };
+              api.updateTheme(id, merged).catch(() => {});
+              return merged;
+            }
+            return t;
+          });
+          return { themes: updatedThemes };
+        }),
 
-      // Actions for History
       setHistory: (records) =>
         set({ history: Array.isArray(records) ? records : [] }),
+
+      addCategory: (catData) =>
+        set((state) => {
+          const newCat = {
+            id: Date.now().toString(),
+            name: catData.name || 'New Category',
+            imageUrl: catData.imageUrl || '',
+            isActive: catData.isActive !== undefined ? catData.isActive : true,
+          };
+          api.createCategory(newCat).catch(() => {});
+          return { categories: [...state.categories, newCat] };
+        }),
+
+      updateCategory: (id, updatedData) =>
+        set((state) => {
+          const updated = state.categories.map((c) => {
+            if (c.id === id) {
+              const merged = { ...c, ...updatedData };
+              api.updateCategory(id, merged).catch(() => {});
+              return merged;
+            }
+            return c;
+          });
+          return { categories: updated };
+        }),
+
+      deleteCategory: (id) =>
+        set((state) => {
+          api.deleteCategory(id).catch(() => {});
+          return { categories: state.categories.filter((c) => c.id !== id) };
+        }),
+
+      addAiPresetsBulk: (category, presets) =>
+        set((state) => {
+          const newPresets = presets.map((p, i) => ({
+            id: Date.now().toString() + '_' + i,
+            category,
+            label: p.label || '',
+            prompt: p.prompt || '',
+            isActive: true,
+          }));
+
+          api.createAiPresetsBulk(category, presets).catch(() => {});
+
+          const otherPresets = state.aiPresets.filter((p) => p.category !== category);
+          return { aiPresets: [...otherPresets, ...newPresets] };
+        }),
+
+      updateAiPreset: (id, updatedData) =>
+        set((state) => {
+          const updated = state.aiPresets.map((p) => {
+            if (p.id === id) {
+              const merged = { ...p, ...updatedData };
+              api.updateAiPreset(id, merged).catch(() => {});
+              return merged;
+            }
+            return p;
+          });
+          return { aiPresets: updated };
+        }),
+
+      deleteAiPreset: (id) =>
+        set((state) => {
+          api.deleteAiPreset(id).catch(() => {});
+          return { aiPresets: state.aiPresets.filter((p) => p.id !== id) };
+        }),
+
+      deleteAiPresetsByCategory: (category) =>
+        set((state) => {
+          api.deleteAiPresetsByCategory(category).catch(() => {});
+          return { aiPresets: state.aiPresets.filter((p) => p.category !== category) };
+        }),
 
       addHistoryRecord: (sessionOverride) =>
         set((state) => {
@@ -139,7 +263,7 @@ export const useAppStore = create(
           const now = new Date();
           const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
           const newRecord = {
-            id: session.recordId || Date.now().toString(),
+            id: session.recordId || `rec_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
             visitorName: session.visitorName || 'Pengunjung Anonim',
             themeName: session.theme || 'Default',
             category: session.category || 'KARTUN 3D',
@@ -148,12 +272,8 @@ export const useAppStore = create(
             createdAt: now.toISOString(),
           };
 
-          // Async save to IndexedDB local storage
-          import('@/utils/photoDb').then(({ saveHistoryToIndexedDB }) => {
-            saveHistoryToIndexedDB(newRecord).catch(() => {});
-          });
+          api.createHistoryRecord(newRecord).catch(() => {});
 
-          // Avoid duplicates by checking existing id
           const existingIds = new Set(state.history.map((h) => h.id));
           if (existingIds.has(newRecord.id)) {
             return {
@@ -161,36 +281,24 @@ export const useAppStore = create(
             };
           }
 
-          return {
-            history: [newRecord, ...state.history],
-          };
+          return { history: [newRecord, ...state.history] };
         }),
 
       deleteHistoryRecord: (id) =>
         set((state) => {
-          import('@/app/lib/supabase').then(({ deleteSessionRecordFromDB }) => {
-            deleteSessionRecordFromDB(id).catch(() => {});
-          });
-          return {
-            history: state.history.filter((h) => h.id !== id),
-          };
+          api.deleteHistoryRecord(id).catch(() => {});
+          return { history: state.history.filter((h) => h.id !== id) };
         }),
 
       clearHistory: () =>
-        set((state) => {
-          import('@/app/lib/supabase').then(({ clearAllSessionRecordsFromDB }) => {
-            clearAllSessionRecordsFromDB().catch(() => {});
-          });
+        set(() => {
+          api.clearAllHistory().catch(() => {});
           return { history: [] };
         }),
 
-      // Actions for Session
       setSessionData: (data) =>
         set((state) => ({
-          currentSession: {
-            ...state.currentSession,
-            ...data,
-          },
+          currentSession: { ...state.currentSession, ...data },
         })),
 
       clearSession: () =>
@@ -198,11 +306,15 @@ export const useAppStore = create(
           currentSession: {
             category: '',
             theme: '',
+            themePrompt: '',
+            toolName: 'smart_edit_wan27',
             visitorName: '',
             faceMode: 'asli',
             filterMode: 'normal',
             capturedImage: null,
             capturedImages: [],
+            capturedWidth: 0,
+            capturedHeight: 0,
             cutCount: 1,
             frameUrl: '',
             finalResultImage: null,
@@ -216,31 +328,7 @@ export const useAppStore = create(
         getItem: (name) => {
           if (typeof window === 'undefined') return null;
           try {
-            const raw = localStorage.getItem(name);
-            const backupFramesRaw = localStorage.getItem('photobrut_frames_v2');
-            let backupFrames = [];
-            if (backupFramesRaw) {
-              try { backupFrames = JSON.parse(backupFramesRaw); } catch(e) {}
-            }
-
-            if (!raw && backupFrames.length > 0) {
-              return JSON.stringify({ state: { frames: backupFrames, themes: [], history: [], currentSession: {} } });
-            }
-
-            if (raw && backupFrames.length > 0) {
-              try {
-                const parsed = JSON.parse(raw);
-                if (parsed?.state) {
-                  const existingIds = new Set((parsed.state.frames || []).map((f) => f.id));
-                  const missingFrames = backupFrames.filter((bf) => !existingIds.has(bf.id));
-                  if (missingFrames.length > 0) {
-                    parsed.state.frames = [...(parsed.state.frames || []), ...missingFrames];
-                  }
-                  return JSON.stringify(parsed);
-                }
-              } catch (e) {}
-            }
-            return raw;
+            return localStorage.getItem(name);
           } catch {
             return null;
           }
@@ -248,26 +336,8 @@ export const useAppStore = create(
         setItem: (name, value) => {
           if (typeof window === 'undefined') return;
           try {
-            const data = JSON.parse(value);
-            if (data?.state?.frames && Array.isArray(data.state.frames) && data.state.frames.length > 0) {
-              try {
-                localStorage.setItem('photobrut_frames_v2', JSON.stringify(data.state.frames));
-              } catch (e) {}
-            }
             localStorage.setItem(name, value);
-          } catch (e) {
-            // QuotaExceededError handling: DO NOT clear history! Save metadata without base64 image strings in localStorage.
-            try {
-              const data = JSON.parse(value);
-              if (data?.state?.history) {
-                data.state.history = data.state.history.map((h) => ({
-                  ...h,
-                  imageUrl: h.imageUrl && h.imageUrl.startsWith('http') ? h.imageUrl : '',
-                }));
-                localStorage.setItem(name, JSON.stringify(data));
-              }
-            } catch (err) {}
-          }
+          } catch (e) {}
         },
         removeItem: (name) => {
           if (typeof window === 'undefined') return;
@@ -277,9 +347,6 @@ export const useAppStore = create(
         },
       })),
       partialize: (state) => ({
-        frames: state.frames,
-        themes: state.themes,
-        history: state.history,
         currentSession: {
           category: state.currentSession.category,
           theme: state.currentSession.theme,
@@ -294,6 +361,3 @@ export const useAppStore = create(
     }
   )
 );
-
-
-

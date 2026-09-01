@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/useAppStore';
 
 export default function LibraryFrame() {
   const frames = useAppStore((state) => state.frames);
+  const categories = useAppStore((state) => state.categories);
   const toggleFrameStatus = useAppStore((state) => state.toggleFrameStatus);
   const deleteFrame = useAppStore((state) => state.deleteFrame);
   const updateFrame = useAppStore((state) => state.updateFrame);
@@ -94,7 +95,7 @@ export default function LibraryFrame() {
 
       {/* CATEGORY FILTER TABS */}
       <div className="flex items-center gap-2 mb-5">
-        {['SEMUA', 'KARTUN 3D', 'PROFESI'].map((cat) => (
+        {['SEMUA', ...categories.filter((c) => c.isActive).map((c) => c.name)].map((cat) => (
           <button
             key={cat}
             type="button"
@@ -235,8 +236,9 @@ export default function LibraryFrame() {
                 onChange={(e) => setEditCategory(e.target.value)}
                 className="w-full p-2 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-[#0024C1]"
               >
-                <option value="KARTUN 3D">KARTUN 3D</option>
-                <option value="PROFESI">PROFESI</option>
+                {categories.filter((c) => c.isActive).map((cat) => (
+                  <option key={cat.id} value={cat.name}>{cat.name}</option>
+                ))}
               </select>
             </div>
 
