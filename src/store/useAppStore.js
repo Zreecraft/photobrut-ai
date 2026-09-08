@@ -88,6 +88,8 @@ export const useAppStore = create(
             category: (typeof frame === 'object' && frame.category) || 'KARTUN 3D',
             cutCount: (typeof frame === 'object' && frame.cutCount) ? Number(frame.cutCount) : 1,
             layoutStyle: (typeof frame === 'object' && frame.layoutStyle) || 'single',
+            resolution: (typeof frame === 'object' && frame.resolution) || '1080x1920',
+            orientation: (typeof frame === 'object' && frame.orientation) || 'portrait',
             margin: (typeof frame === 'object' && frame.margin !== undefined) ? Number(frame.margin) : 0,
             marginSide: (typeof frame === 'object' && frame.marginSide !== undefined) ? Number(frame.marginSide) : 0,
             gap: (typeof frame === 'object' && frame.gap !== undefined) ? Number(frame.gap) : 16,
@@ -212,8 +214,14 @@ export const useAppStore = create(
 
       deleteCategory: (id) =>
         set((state) => {
+          const cat = state.categories.find((c) => c.id === id);
           api.deleteCategory(id).catch(() => {});
-          return { categories: state.categories.filter((c) => c.id !== id) };
+          return {
+            categories: state.categories.filter((c) => c.id !== id),
+            themes: cat ? state.themes.filter((t) => t.category !== cat.name) : state.themes,
+            aiPresets: cat ? state.aiPresets.filter((p) => p.category !== cat.name) : state.aiPresets,
+            frames: cat ? state.frames.filter((f) => f.category !== cat.name) : state.frames,
+          };
         }),
 
       addAiPresetsBulk: (category, presets) =>

@@ -61,52 +61,68 @@ export default function AdminDashboard() {
       </div>
       
       {/* ANALYTICS SUMMARY CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        {/* Metric 1 */}
-        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
-            KATEGORI POPULER
-          </span>
-          <div className="flex items-center justify-between mt-1">
-            <span className="text-xl font-bold text-gray-900 uppercase">
-              {history.filter((h) => h.category === 'PROFESI').length > history.filter((h) => h.category === 'KARTUN 3D').length ? 'PROFESI' : 'KARTUN 3D'}
-            </span>
-            <span className="text-xs font-semibold text-[#0024C1] bg-blue-50 px-2 py-0.5 rounded">
-              TOP #1
-            </span>
-          </div>
-        </div>
+      {(() => {
+        // Hitung stats dinamis dari data aktual
+        const categoryCounts = {};
+        history.forEach((h) => {
+          categoryCounts[h.category] = (categoryCounts[h.category] || 0) + 1;
+        });
+        const topCategory = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1])[0];
 
-        {/* Metric 2 */}
-        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
-            TOTAL SESI KIOSK
-          </span>
-          <div className="flex items-center justify-between mt-1">
-            <span className="text-xl font-bold text-gray-900 uppercase">
-              {history.length} FOTO
-            </span>
-            <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
-              ONLINE
-            </span>
-          </div>
-        </div>
+        const today = new Date().toISOString().split('T')[0];
+        const todayCount = history.filter((h) => h.createdAt?.startsWith(today)).length;
 
-        {/* Metric 3 */}
-        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
-            TEMA TERAKHIR
-          </span>
-          <div className="flex items-center justify-between mt-1">
-            <span className="text-xl font-bold text-[#0024C1] uppercase truncate max-w-[150px]">
-              {history.length > 0 ? history[0].themeName : 'DEFAULT'}
-            </span>
-            <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-              LIVE
-            </span>
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            {/* Metric 1 — Kategori Populer */}
+            <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                KATEGORI POPULER
+              </span>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-xl font-bold text-gray-900 uppercase">
+                  {topCategory ? topCategory[0] : 'BELUM ADA'}
+                </span>
+                {topCategory && (
+                  <span className="text-xs font-semibold text-[#0024C1] bg-blue-50 px-2 py-0.5 rounded">
+                    {topCategory[1]}x
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Metric 2 — Total Hari Ini */}
+            <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                TOTAL HARI INI
+              </span>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-xl font-bold text-gray-900 uppercase">
+                  {todayCount} FOTO
+                </span>
+                <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                  ONLINE
+                </span>
+              </div>
+            </div>
+
+            {/* Metric 3 — Total Keseluruhan */}
+            <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-2xs">
+              <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                TOTAL KESELURUHAN
+              </span>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-xl font-bold text-[#0024C1] uppercase">
+                  {history.length} FOTO
+                </span>
+                <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                  ALL TIME
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* GRID LIVE HISTORY */}
       {history.length === 0 ? (

@@ -151,3 +151,10 @@ export async function deleteAiPreset(id) {
 export async function deleteAiPresetsByCategory(category) {
   return request(`/ai-presets?category=${encodeURIComponent(category)}`, { method: 'DELETE' });
 }
+
+export async function enhancePrompts(prompts) {
+  return request('/enhance-prompts', {
+    method: 'POST',
+    body: JSON.stringify({ prompts }),
+  });
+}

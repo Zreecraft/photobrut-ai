@@ -147,11 +147,18 @@ export default function ProsesPage() {
     }
 
     // -----------------------------------------------------------------------
-    // STEP 0 — AI STYLE GENERATION (if user selected a theme with a prompt)
+    // STEP 0 — AI STYLE GENERATION (generate first photo only)
     // -----------------------------------------------------------------------
     const themePrompt = currentSession.themePrompt || '';
-    const photoToTransform = rawPhotos[0];
+    const category = currentSession.category || 'KARTUN 3D';
 
+    // Build prompt: pakai themePrompt kalau ada, fallback ke category style
+    const finalPrompt = themePrompt || `${category} style, high quality portrait, detailed visual, masterpiece`;
+
+    console.log('[Proses] finalPrompt:', finalPrompt.substring(0, 80) + '...');
+    console.log('[Proses] faceMode:', currentSession.faceMode, '| filterMode:', currentSession.filterMode);
+
+    const photoToTransform = rawPhotos[0];
     let aiGeneratedUrl = null;
 
     if (themePrompt && photoToTransform) {
@@ -161,8 +168,8 @@ export default function ProsesPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            prompt: themePrompt,
-            category: currentSession.category || 'KARTUN 3D',
+            prompt: finalPrompt,
+            category,
             imageBase64: photoToTransform,
             filterMode: currentSession.filterMode || 'normal',
             faceMode: currentSession.faceMode || 'asli',
@@ -175,9 +182,12 @@ export default function ProsesPage() {
         if (data?.success && data?.imageUrl) {
           aiGeneratedUrl = data.imageUrl;
           setProgress(50);
+          console.log('[Proses] AI generation OK.');
+        } else {
+          console.warn('[Proses] AI generation failed:', data?.error || 'unknown');
         }
       } catch (err) {
-        console.warn('[AI Generation] Failed, using original photo:', err);
+        console.warn('[Proses] AI generation error:', err.message);
       }
     }
 
@@ -187,34 +197,58 @@ export default function ProsesPage() {
       finalPhotos[0] = aiGeneratedUrl;
     }
 
+    // Load photos for canvas composition
+    setProgress(70);
+    const photoImages = await Promise.all(finalPhotos.map((src) => loadImageSafe(src)));
+    const validPhotos = photoImages.filter(Boolean);
+    console.log(`[Composition] Loaded ${validPhotos.length}/${finalPhotos.length} photos`);
+
     // -----------------------------------------------------------------------
     // STEP 1 — CANVAS COMPOSITION (frame overlay + photos)
     // -----------------------------------------------------------------------
-    const canvasWidth = 1080;
-    const canvasHeight = 1920;
-    canvas.width = canvasWidth;
-    canvas.height = canvasHeight;
+    // Default portrait 1080x1920, tapi kalau frame landscape → pakai dimensi asli frame
+    let canvasWidth = 1080;
+    let canvasHeight = 1920;
 
-    // Load ALL photos through the safe loader (proxies external URLs)
-    setProgress(55);
-    const photoImages = await Promise.all(finalPhotos.map((src) => loadImageSafe(src)));
-    const validPhotos = photoImages.filter(Boolean);
-
-    console.log(`[Composition] Loaded ${validPhotos.length}/${finalPhotos.length} photos`);
-
-    // Load frame image
+    // Load frame image dulu untuk deteksi orientasi
     let imgFrame = null;
     const activeFrameUrl = currentSession.frameUrl;
     if (activeFrameUrl) {
       imgFrame = await loadImageSafe(activeFrameUrl);
-      console.log(`[Composition] Frame loaded:`, !!imgFrame);
+      console.log(`[Composition] Frame loaded:`, !!imgFrame, '| URL:', activeFrameUrl);
+
+      // Baca orientasi dari metadata frame yang di-set admin
+      const activeFrame = useAppStore.getState().frames.find((f) => f.url === activeFrameUrl);
+      let frameOrientation = activeFrame?.orientation;
+
+      // Kalau ga ditemukan di DB, deteksi dari natural dimensions
+      if (!frameOrientation && imgFrame) {
+        frameOrientation = imgFrame.naturalWidth > imgFrame.naturalHeight ? 'landscape' : 'portrait';
+        console.log(`[Composition] Frame not in DB, detected from image: ${frameOrientation}`);
+      }
+      frameOrientation = frameOrientation || 'portrait';
+
+      if (frameOrientation === 'landscape') {
+        canvasWidth = imgFrame.naturalWidth || 1080;
+        canvasHeight = imgFrame.naturalHeight || 720;
+      } else {
+        canvasWidth = 1080;
+        canvasHeight = 1920;
+      }
+      console.log(`[Composition] Canvas: ${canvasWidth}x${canvasHeight} (orientation: ${frameOrientation})`);
+    } else {
+      console.log(`[Composition] No frame URL, using default 1080x1920`);
     }
 
-    // Detect transparent holes in the frame PNG
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+    console.log(`[Composition] FINAL canvas: ${canvasWidth}x${canvasHeight} (${canvasWidth > canvasHeight ? 'LANDSCAPE' : 'PORTRAIT'})`);
+
+    // Detect transparent holes in the frame PNG (expanded to fill 90% canvas)
     let detectedHoles = [];
     if (imgFrame) {
       detectedHoles = detectPngHoles(imgFrame, canvasWidth, canvasHeight);
-      console.log(`[Composition] Detected ${detectedHoles.length} holes in frame`);
+      console.log(`[Composition] Detected ${detectedHoles.length} holes (expanded):`, detectedHoles.map(h => `${h.width}x${h.height}`).join(', '));
     }
 
     // Fill white background
@@ -235,10 +269,11 @@ export default function ProsesPage() {
 
     // Draw photos into the frame slots
     if (detectedHoles.length > 0) {
-      // Auto-detected transparent holes mode — center-crop each photo into its hole
+      console.log(`[Composition] Drawing ${detectedHoles.length} photos into holes`);
       detectedHoles.forEach((hole, index) => {
         const photo = validPhotos[index % validPhotos.length] || validPhotos[0];
         if (photo) {
+          console.log(`[Composition] Hole ${index + 1}: x=${hole.x} y=${hole.y} w=${hole.width} h=${hole.height}`);
           drawPhotoCover(ctx, photo, hole.x, hole.y, hole.width, hole.height);
         }
       });
@@ -281,16 +316,14 @@ export default function ProsesPage() {
         const subH = (canvasHeight - topM * 2 - rowG * 2) / 3;
 
         if (layoutStyle === 'double-strip-6') {
-          const p0 = validPhotos[0];
-          const p1 = validPhotos[1] || validPhotos[0];
-          const p2 = validPhotos[2] || validPhotos[0];
-          drawPhotoCover(ctx, p0, sideM, topM, subW, subH);
-          drawPhotoCover(ctx, p1, sideM, topM + subH + rowG, subW, subH);
-          drawPhotoCover(ctx, p2, sideM, topM + (subH + rowG) * 2, subW, subH);
+          // 6 foto unik: 3 kiri (atas-tengah-bawah) + 3 kanan (atas-tengah-bawah)
+          const leftPhotos = [validPhotos[0], validPhotos[1] || validPhotos[0], validPhotos[2] || validPhotos[0]];
+          const rightPhotos = [validPhotos[3] || validPhotos[0], validPhotos[4] || validPhotos[0], validPhotos[5] || validPhotos[0]];
           const rightX = sideM + subW + colG;
-          drawPhotoCover(ctx, p0, rightX, topM, subW, subH);
-          drawPhotoCover(ctx, p1, rightX, topM + subH + rowG, subW, subH);
-          drawPhotoCover(ctx, p2, rightX, topM + (subH + rowG) * 2, subW, subH);
+          for (let r = 0; r < 3; r++) {
+            drawPhotoCover(ctx, leftPhotos[r], sideM, topM + r * (subH + rowG), subW, subH);
+            drawPhotoCover(ctx, rightPhotos[r], rightX, topM + r * (subH + rowG), subW, subH);
+          }
         } else {
           for (let r = 0; r < 3; r++) {
             for (let c = 0; c < 2; c++) {
@@ -312,7 +345,7 @@ export default function ProsesPage() {
 
     // Reset filter before drawing frame overlay
     ctx.filter = 'none';
-    setProgress(70);
+    setProgress(90);
 
     const finishProcess = async (finalImage) => {
       const latestSession = useAppStore.getState().currentSession;
@@ -329,10 +362,10 @@ export default function ProsesPage() {
         const img = await loadImageSafe(finalImage);
         if (img) {
           const compCanvas = document.createElement('canvas');
-          compCanvas.width = 1080;
-          compCanvas.height = 1920;
+          compCanvas.width = canvasWidth;
+          compCanvas.height = canvasHeight;
           const compCtx = compCanvas.getContext('2d');
-          compCtx.drawImage(img, 0, 0, 1080, 1920);
+          compCtx.drawImage(img, 0, 0, canvasWidth, canvasHeight);
           imageToSave = compCanvas.toDataURL('image/jpeg', 0.85);
         }
       } catch (e) {

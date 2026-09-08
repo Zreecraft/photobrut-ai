@@ -16,10 +16,10 @@
     ];
 
     return (
-        <div className="min-h-screen flex bg-[#F8F9FA] font-sans text-gray-900 antialiased">
+        <div className="flex h-screen overflow-hidden bg-[#F8F9FA] font-sans text-gray-900 antialiased">
         
         {/* SIDEBAR - ROYAL BLUE (#0024C1) */}
-        <aside className="w-60 bg-[#0024C1] text-white flex flex-col justify-between shadow-lg h-screen sticky top-0 shrink-0">
+        <aside className="w-60 bg-[#0024C1] text-white flex flex-col justify-between shadow-lg h-full shrink-0">
             
             {/* TOP SECTION: BRAND & NAVIGATION */}
             <div className="p-5">
@@ -74,7 +74,7 @@
         </aside>
 
         {/* MAIN CONTENT AREA */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 h-full overflow-y-auto">
             <div className="p-8 w-full max-w-7xl mx-auto">
             {children}
             </div>

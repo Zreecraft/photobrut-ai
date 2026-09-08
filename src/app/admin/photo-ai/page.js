@@ -15,10 +15,12 @@ const MODEL_LABELS = {
 export default function StyleLibrary() {
   const themes = useAppStore((state) => state.themes);
   const categories = useAppStore((state) => state.categories);
+  const aiPresets = useAppStore((state) => state.aiPresets);
   const addTheme = useAppStore((state) => state.addTheme);
   const toggleThemeStatus = useAppStore((state) => state.toggleThemeStatus);
   const deleteTheme = useAppStore((state) => state.deleteTheme);
   const updateTheme = useAppStore((state) => state.updateTheme);
+  const updateAiPreset = useAppStore((state) => state.updateAiPreset);
 
   // Filter State
   const [selectedFilter, setSelectedFilter] = useState('SEMUA');
@@ -38,6 +40,14 @@ export default function StyleLibrary() {
   const [editName, setEditName] = useState('');
   const [editCategory, setEditCategory] = useState('KARTUN 3D');
   const [editPrompt, setEditPrompt] = useState('');
+  const [editUrl, setEditUrl] = useState('');
+  const [editFileName, setEditFileName] = useState('');
+
+  // Enhance Prompts State
+  const [isEnhancing, setIsEnhancing] = useState(false);
+  const [enhanceResults, setEnhanceResults] = useState([]);
+  const [isEnhanceModalOpen, setIsEnhanceModalOpen] = useState(false);
+  const [selectedForEnhance, setSelectedForEnhance] = useState(new Set());
 
   const handleFileChange = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -78,6 +88,8 @@ export default function StyleLibrary() {
     setEditName(theme.name);
     setEditCategory(theme.category || 'KARTUN 3D');
     setEditPrompt(theme.prompt || '');
+    setEditUrl(theme.url || '');
+    setEditFileName('');
   };
 
   const handleSaveEdit = async () => {
@@ -88,12 +100,110 @@ export default function StyleLibrary() {
       name: editName.trim().toUpperCase() || editingTheme.name,
       category: editCategory,
       prompt: editPrompt.trim(),
+      url: editUrl || editingTheme.url || '',
     });
     setEditingTheme(null);
     setIsSubmitting(false);
 
     setToastMessage('PERUBAHAN STYLE BERHASIL DISIMPAN!');
     setTimeout(() => setToastMessage(''), 3000);
+  };
+
+  // Enhance Prompts Handlers
+  const handleOpenEnhance = async () => {
+    setIsEnhancing(true);
+    setIsEnhanceModalOpen(true);
+    setSelectedForEnhance(new Set());
+    setEnhanceResults([]);
+
+    try {
+      // Kirim themes + presets sekaligus ke Gemini
+      const allPrompts = [
+        ...themes.map((t) => ({
+          id: t.id,
+          name: t.name,
+          category: t.category,
+          type: 'theme',
+          prompt: t.prompt || '',
+        })),
+        ...aiPresets.map((p) => ({
+          id: p.id,
+          name: p.label,
+          category: p.category,
+          type: 'preset',
+          prompt: p.prompt || '',
+        })),
+      ];
+
+      const res = await fetch('/api/enhance-prompts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompts: allPrompts }),
+      });
+
+      const data = await res.json();
+
+      if (data?.success && data?.enhanced) {
+        setEnhanceResults(data.enhanced);
+        const different = new Set();
+        data.enhanced.forEach((r, i) => {
+          if (r.enhancedPrompt !== r.originalPrompt) different.add(i);
+        });
+        setSelectedForEnhance(different);
+        setToastMessage(`${data.enhanced.length} prompts dianalisis (${themes.length} themes + ${aiPresets.length} presets)!`);
+      } else {
+        throw new Error(data?.error || 'Gagal enhance prompts');
+      }
+    } catch (err) {
+      setToastMessage(err.message || 'Enhance gagal');
+      setIsEnhanceModalOpen(false);
+    } finally {
+      setIsEnhancing(false);
+    }
+  };
+
+  const handleApplyEnhanced = async () => {
+    const toApply = enhanceResults.filter((_, i) => selectedForEnhance.has(i));
+    if (toApply.length === 0) {
+      setToastMessage('Pilih minimal 1 prompt untuk di-update');
+      return;
+    }
+
+    setIsSubmitting(true);
+    let themesUpdated = 0;
+    let presetsUpdated = 0;
+
+    try {
+      for (const item of toApply) {
+        if (item.type === 'preset') {
+          updateAiPreset(item.id, { prompt: item.enhancedPrompt });
+          presetsUpdated++;
+        } else {
+          updateTheme(item.id, { prompt: item.enhancedPrompt });
+          themesUpdated++;
+        }
+      }
+
+      const parts = [];
+      if (themesUpdated > 0) parts.push(`${themesUpdated} prompt style`);
+      if (presetsUpdated > 0) parts.push(`${presetsUpdated} preset`);
+      setToastMessage(`${parts.join(' + ')} berhasil di-enhance!`);
+      setIsEnhanceModalOpen(false);
+      setEnhanceResults([]);
+    } catch (err) {
+      setToastMessage('Gagal meng-update prompts');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const toggleEnhanceSelect = (idx) => {
+    setSelectedForEnhance((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
   };
 
   const filteredThemes = themes.filter((t) => {
@@ -130,6 +240,16 @@ export default function StyleLibrary() {
           >
             <Plus size={16} />
             <span>Tambah Cepat</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenEnhance}
+            disabled={isEnhancing || themes.length === 0}
+            className="bg-amber-50 text-amber-700 border border-amber-200 px-3 py-2 rounded-lg font-medium text-xs hover:bg-amber-100 transition shadow-2xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            {isEnhancing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+            <span>{isEnhancing ? 'Enhancing...' : 'Enhance Prompts'}</span>
           </button>
         </div>
       </div>
@@ -230,7 +350,7 @@ export default function StyleLibrary() {
                 {/* ACTION BUTTONS: TEST IN WORKSHOP, EDIT & DELETE */}
                 <div className="pt-3 mt-3 border-t border-gray-100 flex items-center justify-between gap-1">
                   <Link
-                    href={`/admin/workshop?name=${encodeURIComponent(theme.name)}&category=${encodeURIComponent(theme.category)}&prompt=${encodeURIComponent(theme.prompt)}&toolName=${encodeURIComponent(theme.toolName || 'smart_edit_wan27')}`}
+                    href={`/admin/workshop?name=${encodeURIComponent(theme.name)}&category=${encodeURIComponent(theme.category)}&prompt=${encodeURIComponent(theme.prompt)}&toolName=${encodeURIComponent(theme.toolName || 'smart_edit_wan27')}&imageUrl=${encodeURIComponent(theme.url || '')}`}
                     className="text-[10px] font-bold text-[#0024C1] bg-blue-50 border border-blue-200 px-2 py-1 rounded hover:bg-blue-100 transition-colors flex items-center gap-1"
                     title="Uji coba style ini di Workshop"
                   >
@@ -349,8 +469,25 @@ export default function StyleLibrary() {
       {/* EDIT MODAL */}
       {editingTheme && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-gray-200 shadow-xl w-full max-w-md p-5 space-y-4">
+          <div className="bg-white rounded-lg border border-gray-200 shadow-xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <h2 className="text-sm font-bold text-gray-900 border-b pb-2">Edit Style AI</h2>
+
+            {/* Current Preview Image */}
+            {(editUrl || editingTheme.url) && (
+              <div className="relative">
+                <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Foto Saat Ini</label>
+                <div className="w-full h-48 bg-gray-100 rounded-lg overflow-hidden border border-gray-200">
+                  <img src={editUrl || editingTheme.url} alt={editingTheme.name} className="w-full h-full object-cover" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setEditUrl(''); setEditFileName(''); }}
+                  className="absolute top-8 right-2 bg-red-500 text-white p-1 rounded text-[10px] font-bold hover:bg-red-600 cursor-pointer"
+                >
+                  Hapus Foto
+                </button>
+              </div>
+            )}
             
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Nama Tema / Style</label>
@@ -385,6 +522,32 @@ export default function StyleLibrary() {
               />
             </div>
 
+            {/* Upload New Photo */}
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                {editUrl || editingTheme.url ? 'Ganti Foto (opsional)' : 'Tambah Foto (opsional)'}
+              </label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
+                      setToastMessage('Format tidak didukung. Gunakan PNG atau JPG.');
+                      return;
+                    }
+                    setEditFileName(file.name);
+                    const reader = new FileReader();
+                    reader.onload = (ev) => setEditUrl(ev.target?.result || '');
+                    reader.readAsDataURL(file);
+                  }
+                }}
+                className="w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0024C1] hover:file:bg-blue-100 cursor-pointer"
+              />
+              {editFileName && <p className="text-[10px] text-gray-400 mt-1">{editFileName}</p>}
+            </div>
+
             <div className="flex justify-end gap-2 pt-2 border-t">
               <button
                 type="button"
@@ -408,6 +571,133 @@ export default function StyleLibrary() {
                   <span>Simpan Perubahan</span>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ENHANCE PROMPTS MODAL */}
+      {isEnhanceModalOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg border border-gray-200 shadow-xl w-full max-w-3xl max-h-[80vh] flex flex-col">
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                  <Sparkles size={16} className="text-amber-500" />
+                  Enhance Prompts dengan Gemini AI
+                </h2>
+                <p className="text-[10px] text-gray-500 mt-0.5">
+                  {enhanceResults.length} prompts dianalisis &bull; {selectedForEnhance.size} dipilih untuk di-update
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedForEnhance(new Set(enhanceResults.map((_, i) => i)))}
+                  className="text-[10px] font-bold text-[#0024C1] hover:underline cursor-pointer"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedForEnhance(new Set())}
+                  className="text-[10px] font-bold text-gray-400 hover:underline cursor-pointer"
+                >
+                  Batal Pilih
+                </button>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {isEnhancing ? (
+                <div className="flex flex-col items-center justify-center py-12">
+                  <Loader2 size={32} className="animate-spin text-amber-500 mb-3" />
+                  <p className="text-xs font-bold text-gray-600">Gemini AI sedang menganalisis prompts...</p>
+                  <p className="text-[10px] text-gray-400 mt-1">Butuh beberapa detik</p>
+                </div>
+              ) : (
+                enhanceResults.map((result, idx) => (
+                  <div
+                    key={result.id}
+                    className={`border rounded-lg p-3 cursor-pointer transition-colors ${
+                      selectedForEnhance.has(idx)
+                        ? 'bg-amber-50 border-amber-300'
+                        : 'bg-gray-50 border-gray-200 opacity-60'
+                    }`}
+                    onClick={() => toggleEnhanceSelect(idx)}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedForEnhance.has(idx)}
+                        onChange={() => toggleEnhanceSelect(idx)}
+                        className="mt-1 accent-amber-500 cursor-pointer"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                            {result.category}
+                          </span>
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                            result.type === 'preset'
+                              ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                          }`}>
+                            {result.type === 'preset' ? 'PRESET' : 'STYLE'}
+                          </span>
+                          <span className="text-xs font-bold text-gray-800">{result.name}</span>
+                        </div>
+                        <div className="space-y-2">
+                          <div>
+                            <span className="text-[9px] font-bold text-gray-400 uppercase">Lama:</span>
+                            <p className="text-[11px] text-gray-500 font-mono line-clamp-2 mt-0.5">{result.originalPrompt}</p>
+                          </div>
+                          <div>
+                            <span className="text-[9px] font-bold text-amber-600 uppercase">Baru:</span>
+                            <p className="text-[11px] text-gray-800 font-mono line-clamp-3 mt-0.5">{result.enhancedPrompt}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-gray-200 flex justify-between items-center">
+              <span className="text-[10px] text-gray-400">
+                {selectedForEnhance.size} dari {enhanceResults.length} prompts akan di-update
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEnhanceModalOpen(false)}
+                  className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-lg cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyEnhanced}
+                  disabled={isSubmitting || selectedForEnhance.size === 0}
+                  className="px-4 py-1.5 text-xs bg-[#0024C1] text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Updating...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={14} />
+                      <span>Update {selectedForEnhance.size} Prompt</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -15,8 +15,10 @@ export default function PresetGeneratorPage() {
 
   const [selectedCategory, setSelectedCategory] = useState('');
   const [description, setDescription] = useState('');
+  const [presetCount, setPresetCount] = useState(6);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedPresets, setGeneratedPresets] = useState([]);
+  const [selectedPresets, setSelectedPresets] = useState(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -52,18 +54,20 @@ export default function PresetGeneratorPage() {
 
     setIsGenerating(true);
     setGeneratedPresets([]);
+    setSelectedPresets(new Set());
 
     try {
       const res = await fetch('/api/generate-presets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: selectedCategory, description }),
+        body: JSON.stringify({ category: selectedCategory, description, count: presetCount }),
       });
 
       const data = await res.json();
 
       if (data?.success && data?.presets) {
         setGeneratedPresets(data.presets);
+        setSelectedPresets(new Set(data.presets.map((_, i) => i)));
         setToastMessage(`Berhasil generate ${data.presets.length} preset dari Gemini AI!`);
       } else {
         throw new Error(data?.error || 'Gagal generate presets.');
@@ -76,13 +80,18 @@ export default function PresetGeneratorPage() {
   };
 
   const handleSaveAll = async () => {
-    if (generatedPresets.length === 0) return;
+    const toSave = generatedPresets.filter((_, i) => selectedPresets.has(i));
+    if (toSave.length === 0) {
+      setToastMessage('Pilih minimal 1 preset untuk disimpan.');
+      return;
+    }
     setIsSaving(true);
 
     try {
-      addAiPresetsBulk(selectedCategory, generatedPresets);
-      setToastMessage(`${generatedPresets.length} preset berhasil disimpan ke database!`);
+      addAiPresetsBulk(selectedCategory, toSave);
+      setToastMessage(`${toSave.length} preset berhasil disimpan ke database!`);
       setGeneratedPresets([]);
+      setSelectedPresets(new Set());
       setDescription('');
     } catch (err) {
       setToastMessage('Gagal menyimpan presets.');
@@ -115,6 +124,23 @@ export default function PresetGeneratorPage() {
     setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   };
 
+  const toggleSelect = (idx) => {
+    setSelectedPresets((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedPresets.size === generatedPresets.length) {
+      setSelectedPresets(new Set());
+    } else {
+      setSelectedPresets(new Set(generatedPresets.map((_, i) => i)));
+    }
+  };
+
   return (
     <div>
       <div className="mb-6 pb-5 border-b border-gray-200/80">
@@ -131,7 +157,7 @@ export default function PresetGeneratorPage() {
           Generate Preset Baru
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">Kategori</label>
             <select
@@ -151,9 +177,21 @@ export default function PresetGeneratorPage() {
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Contoh: cyberpunk neon, watercolor painting, retro 80s..."
+              placeholder="Contoh: cyberpunk neon, watercolor painting..."
               className="w-full p-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#0024C1]"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Template</label>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={presetCount}
+              onChange={(e) => setPresetCount(Math.min(Math.max(parseInt(e.target.value) || 1, 1), 20))}
+              className="w-full p-2 text-xs font-bold border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:outline-none focus:border-[#0024C1] text-gray-800"
+            />
+            <p className="text-[9px] text-gray-400 mt-0.5">1 - 20 template</p>
           </div>
         </div>
 
@@ -170,22 +208,50 @@ export default function PresetGeneratorPage() {
         {generatedPresets.length > 0 && (
           <div className="mt-4">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-bold text-gray-700">Hasil Generate ({generatedPresets.length})</h3>
+              <div className="flex items-center gap-3">
+                <h3 className="text-xs font-bold text-gray-700">Hasil Generate ({generatedPresets.length})</h3>
+                <button
+                  type="button"
+                  onClick={toggleSelectAll}
+                  className="text-[10px] font-bold text-[#0024C1] hover:underline cursor-pointer"
+                >
+                  {selectedPresets.size === generatedPresets.length ? 'Batal Pilih Semua' : 'Pilih Semua'}
+                </button>
+                <span className="text-[10px] text-gray-400">{selectedPresets.size} dipilih</span>
+              </div>
               <button
                 type="button"
                 onClick={handleSaveAll}
-                disabled={isSaving}
+                disabled={isSaving || selectedPresets.size === 0}
                 className="bg-[#0024C1] text-white px-4 py-1.5 text-xs font-bold rounded-lg hover:bg-blue-800 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-                Simpan Semua
+                Simpan ({selectedPresets.size})
               </button>
             </div>
             <div className="space-y-2">
               {generatedPresets.map((preset, idx) => (
-                <div key={idx} className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                  <p className="text-xs font-bold text-gray-800 mb-1">{preset.label}</p>
-                  <p className="text-[11px] text-gray-500 font-mono">{preset.prompt}</p>
+                <div
+                  key={idx}
+                  className={`border rounded-lg p-3 cursor-pointer transition-colors ${
+                    selectedPresets.has(idx)
+                      ? 'bg-blue-50 border-[#0024C1]/30'
+                      : 'bg-gray-50 border-gray-200 opacity-50'
+                  }`}
+                  onClick={() => toggleSelect(idx)}
+                >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedPresets.has(idx)}
+                      onChange={() => toggleSelect(idx)}
+                      className="mt-0.5 accent-[#0024C1] cursor-pointer"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-gray-800">{preset.label}</p>
+                      <p className="text-[11px] text-gray-500 font-mono mt-0.5">{preset.prompt}</p>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>

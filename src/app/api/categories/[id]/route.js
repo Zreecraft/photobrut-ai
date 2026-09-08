@@ -42,6 +42,15 @@ export async function DELETE(request, { params }) {
       const filePath = path.join(process.cwd(), 'public', existing.imageUrl);
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     }
+
+    // Cascading delete: hapus semua data terkait kategori ini
+    const catName = existing?.name;
+    if (catName) {
+      db.prepare('DELETE FROM themes WHERE category = ?').run(catName);
+      db.prepare('DELETE FROM ai_presets WHERE category = ?').run(catName);
+      db.prepare('DELETE FROM frames WHERE category = ?').run(catName);
+    }
+
     db.prepare('DELETE FROM categories WHERE id = ?').run(id);
     return NextResponse.json({ success: true });
   } catch (err) {

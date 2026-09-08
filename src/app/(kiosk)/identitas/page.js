@@ -9,8 +9,19 @@ export default function IdentitasPage() {
   const currentSession = useAppStore((state) => state.currentSession);
   const setSessionData = useAppStore((state) => state.setSessionData);
 
+  const category = currentSession.category || 'KARTUN 3D';
+  const catLower = category.toLowerCase();
+
+  // Smart face mode: tentukan opsi berdasarkan kategori
+  const isProfesi = catLower.includes('profesi');
+  const isKartun = catLower.includes('kartun') || catLower.includes('3d');
+  const isTeknologi = catLower.includes('teknologi');
+
+  // Default face mode berdasarkan kategori
+  const defaultFaceMode = isProfesi ? 'asli' : (isKartun || isTeknologi ? '3d' : 'asli');
+
   const [visitorName, setVisitorName] = useState(currentSession.visitorName || '');
-  const [faceMode, setFaceMode] = useState(currentSession.faceMode || 'asli');
+  const [faceMode, setFaceMode] = useState(currentSession.faceMode || defaultFaceMode);
   const [filterMode, setFilterMode] = useState(currentSession.filterMode || 'normal');
   const [error, setError] = useState(false);
 
@@ -98,8 +109,8 @@ export default function IdentitasPage() {
             MODE WAJAH
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* WAJAH ASLI Card */}
+          <div className={`grid gap-6 ${!isProfesi ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+            {/* WAJAH ASLI Card — tampil untuk PROFESI dan semua kategori */}
             <button
               type="button"
               onClick={() => setFaceMode('asli')}
@@ -121,7 +132,9 @@ export default function IdentitasPage() {
                 WAJAH ASLI
               </h3>
               <p className={`text-sm mt-2 uppercase tracking-wider ${faceMode === 'asli' ? 'text-white/70' : 'text-gray-500'}`}>
-                Wajah asli dipertahankan, hanya gaya visual yang berubah
+                {isProfesi
+                  ? 'Wajah dipertahankan untuk tampilan profesi yang realistis'
+                  : 'Wajah asli dipertahankan, hanya gaya visual yang berubah'}
               </p>
               {faceMode === 'asli' && (
                 <div className="absolute top-3 right-3 bg-white text-brutal-blue text-[10px] font-bold uppercase px-2 py-1 border-2 border-brutal-black">
@@ -130,37 +143,41 @@ export default function IdentitasPage() {
               )}
             </button>
 
-            {/* 3D TOTAL Card */}
-            <button
-              type="button"
-              onClick={() => setFaceMode('3d')}
-              className={`relative p-6 md:p-8 border-4 border-brutal-black text-left transition-all cursor-pointer rounded-none
-                ${faceMode === '3d'
-                  ? 'bg-brutal-blue text-white shadow-[8px_8px_0_0_rgba(0,0,0,1)]'
-                  : 'bg-white text-brutal-black shadow-[6px_6px_0_0_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[10px_10px_0_0_rgba(0,0,0,1)]'
-                }
-                active:translate-y-1 active:shadow-[2px_2px_0_0_rgba(0,0,0,1)]`}
-            >
-              {/* Icon */}
-              <div className={`w-16 h-16 border-4 mb-4 flex items-center justify-center ${faceMode === '3d' ? 'border-white' : 'border-brutal-black'}`}>
-                <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                  <path d="M2 17l10 5 10-5" />
-                  <path d="M2 12l10 5 10-5" />
-                </svg>
-              </div>
-              <h3 className="text-2xl md:text-3xl font-[family-name:var(--font-archivo)] uppercase tracking-wide">
-                3D TOTAL
-              </h3>
-              <p className={`text-sm mt-2 uppercase tracking-wider ${faceMode === '3d' ? 'text-white/70' : 'text-gray-500'}`}>
-                Seluruh wajah diubah menjadi model 3D sepenuhnya
-              </p>
-              {faceMode === '3d' && (
-                <div className="absolute top-3 right-3 bg-white text-brutal-blue text-[10px] font-bold uppercase px-2 py-1 border-2 border-brutal-black">
-                  ACTIVE ✓
+            {/* 3D TOTAL Card — tampil untuk KARTUN 3D dan TEKNOLOGI, SEMBUNYI untuk PROFESI */}
+            {!isProfesi && (
+              <button
+                type="button"
+                onClick={() => setFaceMode('3d')}
+                className={`relative p-6 md:p-8 border-4 border-brutal-black text-left transition-all cursor-pointer rounded-none
+                  ${faceMode === '3d'
+                    ? 'bg-brutal-blue text-white shadow-[8px_8px_0_0_rgba(0,0,0,1)]'
+                    : 'bg-white text-brutal-black shadow-[6px_6px_0_0_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[10px_10px_0_0_rgba(0,0,0,1)]'
+                  }
+                  active:translate-y-1 active:shadow-[2px_2px_0_0_rgba(0,0,0,1)]`}
+              >
+                {/* Icon */}
+                <div className={`w-16 h-16 border-4 mb-4 flex items-center justify-center ${faceMode === '3d' ? 'border-white' : 'border-brutal-black'}`}>
+                  <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                    <path d="M2 17l10 5 10-5" />
+                    <path d="M2 12l10 5 10-5" />
+                  </svg>
                 </div>
-              )}
-            </button>
+                <h3 className="text-2xl md:text-3xl font-[family-name:var(--font-archivo)] uppercase tracking-wide">
+                  3D TOTAL
+                </h3>
+                <p className={`text-sm mt-2 uppercase tracking-wider ${faceMode === '3d' ? 'text-white/70' : 'text-gray-500'}`}>
+                  {isKartun
+                    ? 'Wajah diubah menjadi karakter 3D Pixar/Ghibli'
+                    : 'Seluruh wajah diubah menjadi model 3D sepenuhnya'}
+                </p>
+                {faceMode === '3d' && (
+                  <div className="absolute top-3 right-3 bg-white text-brutal-blue text-[10px] font-bold uppercase px-2 py-1 border-2 border-brutal-black">
+                    ACTIVE ✓
+                  </div>
+                )}
+              </button>
+            )}
           </div>
         </div>
 

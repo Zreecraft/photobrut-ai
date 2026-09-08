@@ -36,8 +36,9 @@ export default function CapturePage() {
       if (webcamRef.current) {
         const rawSrc = webcamRef.current.getScreenshot();
         if (rawSrc) {
-          const targetW = 720;
-          const targetH = 1280;
+          const isLandscapeFrame = currentSession.frameOrientation === 'landscape';
+          const targetW = isLandscapeFrame ? 960 : 720;
+          const targetH = isLandscapeFrame ? 720 : 960;
           const img = new Image();
           img.onload = () => {
             const cvs = document.createElement('canvas');
@@ -113,8 +114,6 @@ export default function CapturePage() {
         mirrored={true}
         videoConstraints={{
           facingMode: 'user',
-          width: { ideal: 720 },
-          height: { ideal: 1280 },
         }}
         className="absolute inset-0 w-full h-full object-cover"
       />

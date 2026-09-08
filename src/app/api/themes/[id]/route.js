@@ -14,7 +14,7 @@ export async function PUT(request, { params }) {
     }
 
     const stmt = db.prepare(`
-      UPDATE themes SET name=?, category=?, prompt=?, url=?, cutCount=?, isActive=?
+      UPDATE themes SET name=?, category=?, prompt=?, url=?, toolName=?, cutCount=?, isActive=?
       WHERE id=?
     `);
 
@@ -23,6 +23,7 @@ export async function PUT(request, { params }) {
       body.category ?? existing.category,
       body.prompt ?? existing.prompt,
       body.url ?? existing.url,
+      body.toolName ?? existing.toolName,
       Number(body.cutCount ?? existing.cutCount),
       body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.isActive,
       id

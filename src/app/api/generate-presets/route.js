@@ -10,18 +10,20 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const { category, description } = body;
+    const { category, description, count } = body;
 
     if (!category) {
       return NextResponse.json({ error: 'Kategori harus diisi.' }, { status: 400 });
     }
+
+    const presetCount = Math.min(Math.max(parseInt(count) || 6, 1), 20);
 
     const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
     const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 
     const prompt = `Kamu adalah AI prompt engineer untuk photo booth AI bernama PhotoBrut AI.
 
-Buatkan tepat 6 prompt template visual yang berbeda untuk kategori "${category}"${description ? ` dengan tema/deskripsi: "${description}"` : ''}.
+Buatkan tepat ${presetCount} prompt template visual yang berbeda untuk kategori "${category}"${description ? ` dengan tema/deskripsi: "${description}"` : ''}.
 
 Setiap prompt harus:
 - Deskriptif dan spesifik untuk image generation (img2img editing)
@@ -33,14 +35,10 @@ Setiap prompt harus:
 Format label: emoji + nama singkat gaya (contoh: " Cyberpunk Neon Portrait")
 Format prompt: deskripsi visual lengkap dalam bahasa Inggris
 
-Return HANYA dalam format JSON array, tanpa markdown, tanpa penjelasan tambahan:
+Return HANYA dalam format JSON array, tanpa markdown, tanpa penjelasan tambahan. Isi tepat ${presetCount} item:
 [
   {"label": "emoji Nama Gaya 1", "prompt": "prompt deskripsi 1"},
-  {"label": "emoji Nama Gaya 2", "prompt": "prompt deskripsi 2"},
-  {"label": "emoji Nama Gaya 3", "prompt": "prompt deskripsi 3"},
-  {"label": "emoji Nama Gaya 4", "prompt": "prompt deskripsi 4"},
-  {"label": "emoji Nama Gaya 5", "prompt": "prompt deskripsi 5"},
-  {"label": "emoji Nama Gaya 6", "prompt": "prompt deskripsi 6"}
+  {"label": "emoji Nama Gaya 2", "prompt": "prompt deskripsi 2"}
 ]`;
 
     const result = await model.generateContent(prompt);

@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server';
 import { closestAspectRatio, mapToTensorArtResolution } from '@/utils/resolutionMapper';
 
 // =========================================================================
-// CONFIG — Tensor.art OpenAPI
+// CONFIG — Tensor.art OpenAPI (multi-key rotation)
 // =========================================================================
 
-const TENSOR_API_KEY = process.env.TENSOR_API_KEY;
+const API_KEYS = (process.env.TENSOR_API_KEY || '').split(',').map(k => k.trim()).filter(Boolean);
 const TENSOR_API_BASE = 'https://openapi.tensor.art/openworks/v1';
 
 // Default tool: smart_edit_wan27 (Wan 2.7 image editing, cost: 11.00 credits)
@@ -41,45 +41,88 @@ function validateRealPhoto(imageBase64) {
 }
 
 // =========================================================================
-// TENSOR.ART API — low-level POST helper
+// TENSOR.ART API — low-level POST helper (multi-key rotation)
 // =========================================================================
 
-async function tensorApiPost(path, data) {
+function isRetryableError(code) {
+  return ['401', '403', '429', '10001', '10002', '10003'].includes(String(code));
+}
+
+// Kirim request pakai key spesifik
+async function tensorApiPostWithKey(path, data, keyIndex) {
   const url = `${TENSOR_API_BASE}/${path}`;
+  const key = API_KEYS[keyIndex];
+
   const res = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Echo-Access-Key': TENSOR_API_KEY,
+      'Echo-Access-Key': key,
     },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(120000), // 2 menit timeout (task creation butuh waktu)
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Tensor.art HTTP ${res.status}: ${text.slice(0, 500)}`);
+    throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
   }
 
   const json = await res.json();
 
   if (json.code !== '0') {
-    throw new Error(`Tensor.art API error (code=${json.code}): ${json.message || JSON.stringify(json).slice(0, 500)}`);
+    throw new Error(`code=${json.code}: ${json.message}`);
   }
 
   return json;
+}
+
+// Cache working key supaya ga test ulang setiap kali
+let cachedWorkingKeyIndex = null;
+
+// Cari key yang work (punya credits & tool tersedia)
+async function findWorkingKey() {
+  // Kalau sudah ada cached key, coba pakai dulu
+  if (cachedWorkingKeyIndex !== null && cachedWorkingKeyIndex < API_KEYS.length) {
+    try {
+      await tensorApiPostWithKey('tool/list', {}, cachedWorkingKeyIndex);
+      console.log(`[Tensor.art] Using cached key ${cachedWorkingKeyIndex + 1}/${API_KEYS.length}`);
+      return cachedWorkingKeyIndex;
+    } catch {
+      cachedWorkingKeyIndex = null; // Reset cache kalau gagal
+    }
+  }
+
+  // Cari key baru
+  for (let i = 0; i < API_KEYS.length; i++) {
+    try {
+      await tensorApiPostWithKey('tool/list', {}, i);
+      console.log(`[Tensor.art] Key ${i + 1}/${API_KEYS.length} is working`);
+      cachedWorkingKeyIndex = i;
+      return i;
+    } catch (err) {
+      console.log(`[Tensor.art] Key ${i + 1}/${API_KEYS.length} not working: ${err.message}`);
+    }
+  }
+  throw new Error('Semua API key Tensor.art tidak bisa dipakai.');
+}
+
+// Legacy wrapper (cari key otomatis — untuk GET handler saja)
+async function tensorApiPost(path, data) {
+  const keyIndex = await findWorkingKey();
+  return tensorApiPostWithKey(path, data, keyIndex);
 }
 
 // =========================================================================
 // UPLOAD — send webcam capture to Tensor.art Cloudflare R2
 // =========================================================================
 
-async function uploadImageToTensor(cleanBase64, mimeType) {
+async function uploadImageToTensor(cleanBase64, mimeType, keyIndex) {
   const ext = mimeType.split('/')[1] || 'jpg';
   const filename = `webcam_${Date.now()}.${ext}`;
 
   // 1. Request a signed upload URL from Tensor.art
-  const uploadResp = await tensorApiPost('file/upload', { filename });
+  const uploadResp = await tensorApiPostWithKey('file/upload', { filename }, keyIndex);
   const { uploadUrl, displayUrl, accessUrl } = uploadResp.data;
 
   if (!uploadUrl) throw new Error('Gagal mendapatkan upload URL dari Tensor.art.');
@@ -108,7 +151,7 @@ async function uploadImageToTensor(cleanBase64, mimeType) {
 function buildEnhancedPrompt(userPrompt, category, filterMode, faceMode) {
   let prompt = userPrompt || '';
 
-  // Append style keywords based on category
+  // Append style keywords based on category (ALWAYS)
   const cat = (category || '').toLowerCase();
   if (cat.includes('pixar') || cat.includes('3d')) {
     prompt += ', 3D Pixar animation style, cinematic studio lighting, smooth clay toon skin, vibrant colors';
@@ -152,7 +195,7 @@ function buildEnhancedPrompt(userPrompt, category, filterMode, faceMode) {
 // CREATE TASK — submit img2img generation job
 // =========================================================================
 
-async function createGenerationTask(imageDisplayUrl, mimeType, prompt, aspectRatio, targetWidth, targetHeight, toolName) {
+async function createGenerationTask(imageDisplayUrl, mimeType, prompt, aspectRatio, targetWidth, targetHeight, toolName, keyIndex) {
   // =========================================================================
   // Tool: smart_edit_wan27 (Wan 2.7 image editing)
   //
@@ -185,10 +228,14 @@ async function createGenerationTask(imageDisplayUrl, mimeType, prompt, aspectRat
     taskBody.height = targetHeight;
   }
 
-  const resp = await tensorApiPost('task', taskBody);
+  const resp = await tensorApiPostWithKey('task', taskBody, keyIndex);
 
   const task = resp.data?.task;
-  if (!task?.id) throw new Error('Gagal membuat task di Tensor.art.');
+  console.log('[Tensor.art] Task created:', task?.id, '| tool:', taskBody.toolName);
+  if (!task?.id) {
+    console.error('[Tensor.art] Task creation response:', JSON.stringify(resp).slice(0, 500));
+    throw new Error('Gagal membuat task di Tensor.art.');
+  }
 
   return task;
 }
@@ -197,14 +244,46 @@ async function createGenerationTask(imageDisplayUrl, mimeType, prompt, aspectRat
 // POLL — wait for task to finish (FINISH | EXCEPTION | CANCELED)
 // =========================================================================
 
+async function createGenerationTaskWithRetry(imageDisplayUrl, mimeType, prompt, aspectRatio, targetWidth, targetHeight, toolName, startKeyIndex) {
+  let lastError;
+
+  // Coba create task dengan key yang berbeda kalau gagal
+  for (let attempt = 0; attempt < API_KEYS.length; attempt++) {
+    const keyIndex = (startKeyIndex + attempt) % API_KEYS.length;
+    try {
+      console.log(`[Tensor.art] Creating task with key ${keyIndex + 1}/${API_KEYS.length}...`);
+      const task = await createGenerationTask(imageDisplayUrl, mimeType, prompt, aspectRatio, targetWidth, targetHeight, toolName, keyIndex);
+      return { task, keyIndex }; // Return key yang berhasil dipakai
+    } catch (err) {
+      lastError = err;
+      console.log(`[Tensor.art] Key ${keyIndex + 1} failed to create task: ${err.message}`);
+      if (attempt < API_KEYS.length - 1) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw lastError || new Error('Gagal membuat task dengan semua key.');
+}
+
 const TERMINAL_STATUSES = new Set(['FINISH', 'EXCEPTION', 'CANCELED']);
 
-async function pollTaskUntilDone(taskId) {
+async function pollTaskUntilDone(taskId, keyIndex) {
+  // Delay awal supaya task sempat terdaftar di Tensor.art
+  await new Promise((r) => setTimeout(r, 5000));
+
   for (let attempt = 1; attempt <= POLL_MAX_ATTEMPTS; attempt++) {
-    const resp = await tensorApiPost('task/query', { taskIds: [taskId] });
+    const resp = await tensorApiPostWithKey('task/query', { taskIds: [taskId] }, keyIndex);
     const task = resp.data?.tasks?.[0];
 
-    if (!task) throw new Error('Task tidak ditemukan di Tensor.art.');
+    if (!task) {
+      // Retry kalau task belum terdaftar (max 5 kali dengan delay lebih lama)
+      if (attempt <= 5) {
+        console.log(`[Tensor.art] Task not found yet, retrying... (attempt ${attempt})`);
+        await new Promise((r) => setTimeout(r, 5000));
+        continue;
+      }
+      throw new Error('Task tidak ditemukan di Tensor.art.');
+    }
 
     const status = task.status;
     console.log(`[Tensor.art] Poll #${attempt}/${POLL_MAX_ATTEMPTS} — status: ${status}`);
@@ -281,7 +360,7 @@ function extractResultImageUrl(task) {
 // =========================================================================
 
 export async function GET() {
-  if (!TENSOR_API_KEY) {
+  if (API_KEYS.length === 0) {
     return NextResponse.json({ error: 'TENSOR_API_KEY belum diset di .env.local.' }, { status: 500 });
   }
 
@@ -341,31 +420,40 @@ export async function POST(request) {
       );
     }
 
-    if (!TENSOR_API_KEY) {
+    if (API_KEYS.length === 0) {
       return NextResponse.json(
         { success: false, error: 'TENSOR_API_KEY belum diset di .env.local.', attemptLog },
         { status: 500 },
       );
     }
 
+    // --- Find a working key first (dipakai untuk SEMUA operasi) ---
+    attemptLog.push({ step: 'find_key', status: 'in_progress' });
+    const keyIndex = await findWorkingKey();
+    attemptLog.push({ step: 'find_key', status: 'success', keyIndex: keyIndex + 1 });
+
     // --- Step 1: Upload webcam photo to Tensor.art R2 ---
     attemptLog.push({ step: 'upload', status: 'in_progress' });
     const { mimeType: imgMime, cleanBase64 } = parseBase64Image(imageBase64);
-    const imageDisplayUrl = await uploadImageToTensor(cleanBase64, imgMime);
+    const imageDisplayUrl = await uploadImageToTensor(cleanBase64, imgMime, keyIndex);
     attemptLog.push({ step: 'upload', status: 'success' });
 
     // --- Step 2: Build enhanced prompt ---
     const finalPrompt = buildEnhancedPrompt(userPrompt, category, filterMode, faceMode);
+    console.log('[AI] Final prompt:', finalPrompt);
+    console.log('[AI] faceMode:', faceMode, '| filterMode:', filterMode);
     attemptLog.push({ step: 'prompt', status: 'success', prompt: finalPrompt });
 
-    // --- Step 3: Create editing task ---
+    // --- Step 3: Create editing task (retry dengan key lain kalau gagal) ---
     attemptLog.push({ step: 'create_task', status: 'in_progress' });
-    const task = await createGenerationTask(imageDisplayUrl, imgMime, finalPrompt, aspectRatio, targetWidth, targetHeight, toolName);
-    attemptLog.push({ step: 'create_task', status: 'success', taskId: task.id });
+    const { task, keyIndex: taskKeyIndex } = await createGenerationTaskWithRetry(
+      imageDisplayUrl, imgMime, finalPrompt, aspectRatio, targetWidth, targetHeight, toolName, keyIndex
+    );
+    attemptLog.push({ step: 'create_task', status: 'success', taskId: task.id, keyIndex: taskKeyIndex + 1 });
 
-    // --- Step 4: Poll until done ---
+    // --- Step 4: Poll until done (pakai key yang SAMA dengan create task) ---
     attemptLog.push({ step: 'poll', status: 'in_progress' });
-    const resultTask = await pollTaskUntilDone(task.id);
+    const resultTask = await pollTaskUntilDone(task.id, taskKeyIndex);
     attemptLog.push({ step: 'poll', status: 'success' });
 
     // --- Step 5: Extract result image URL ---

@@ -18,6 +18,7 @@ export default function UploadFrameWorkspace() {
   const [gap, setGap] = useState(0);
   const [gapX, setGapX] = useState(0);
   const [resolution, setResolution] = useState('1080x1920');
+  const [orientation, setOrientation] = useState('portrait');
   const [frameUrl, setFrameUrl] = useState('');
   const [fileName, setFileName] = useState('');
 
@@ -34,6 +35,14 @@ export default function UploadFrameWorkspace() {
           const maxDim = 1080;
           let width = img.naturalWidth || img.width;
           let height = img.naturalHeight || img.height;
+          
+          // Auto-detect orientation from PNG dimensions
+          if (width > height) {
+            setOrientation('landscape');
+          } else {
+            setOrientation('portrait');
+          }
+          
           if (width > maxDim || height > maxDim) {
             if (width > height) {
               height = Math.round((height * maxDim) / width);
@@ -64,6 +73,8 @@ export default function UploadFrameWorkspace() {
       category: category,
       cutCount: Number(cutCount) || 1,
       layoutStyle: layoutPreset,
+      resolution: resolution,
+      orientation: orientation,
       margin: Number(margin) || 0,
       marginSide: Number(marginSide) || 0,
       gap: Number(gap) || 0,
@@ -128,6 +139,37 @@ export default function UploadFrameWorkspace() {
             </select>
           </div>
 
+          {/* ORIENTATION SELECTOR */}
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              Orientasi Frame
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setOrientation('portrait')}
+                className={`flex-1 p-2 text-xs font-bold border-2 rounded-lg transition-all cursor-pointer ${
+                  orientation === 'portrait'
+                    ? 'border-[#0024C1] bg-blue-50 text-[#0024C1]'
+                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                📱 Portrait (1080×1920)
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrientation('landscape')}
+                className={`flex-1 p-2 text-xs font-bold border-2 rounded-lg transition-all cursor-pointer ${
+                  orientation === 'landscape'
+                    ? 'border-[#0024C1] bg-blue-50 text-[#0024C1]'
+                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                🖥️ Landscape (1920×1080)
+              </button>
+            </div>
+          </div>
+
           {/* SECTION 3: TIPE LAYOUT & JUMLAH LUBANG */}
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
@@ -144,7 +186,7 @@ export default function UploadFrameWorkspace() {
                 else if (val === 'triple-strip') { setCutCount(3); setMargin(30); setMarginSide(30); setGap(16); setGapX(0); }
                 else if (val === 'strip-4') { setCutCount(4); setMargin(24); setMarginSide(24); setGap(16); setGapX(0); }
                 else if (val === 'grid-4') { setCutCount(4); setMargin(30); setMarginSide(30); setGap(20); setGapX(20); }
-                else if (val === 'double-strip-6') { setCutCount(3); setMargin(210); setMarginSide(60); setGap(40); setGapX(70); }
+                else if (val === 'double-strip-6') { setCutCount(6); setMargin(210); setMarginSide(60); setGap(40); setGapX(70); }
                 else if (val === 'grid-6') { setCutCount(6); setMargin(210); setMarginSide(60); setGap(40); setGapX(70); }
               }}
               className="w-full p-2 text-xs font-semibold text-gray-800 border border-gray-200 rounded-lg bg-gray-50/50 focus:bg-white focus:outline-none focus:border-[#0024C1] transition-colors cursor-pointer"
@@ -225,6 +267,21 @@ export default function UploadFrameWorkspace() {
                 onChange={handleFileChange}
               />
             </label>
+            {/* Orientation Preview */}
+            {fileName && (
+              <div className="mt-3 flex items-center justify-center gap-3 text-[10px] font-mono text-gray-500 flex-wrap">
+                <span className={`px-2 py-0.5 rounded border font-bold ${
+                  orientation === 'landscape'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                }`}>
+                  {orientation === 'landscape' ? '🖥️ LANDSCAPE' : '📱 PORTRAIT'}
+                </span>
+                <span className="bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
+                  {fileName}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 

@@ -80,6 +80,24 @@ if (!themeColumns.some((col) => col.name === 'toolName')) {
   db.exec("ALTER TABLE themes ADD COLUMN toolName TEXT DEFAULT 'smart_edit_wan27'");
 }
 
+// Migration: add resolution column to frames if missing
+const frameColumns = db.prepare("PRAGMA table_info(frames)").all();
+if (!frameColumns.some((col) => col.name === 'resolution')) {
+  db.exec("ALTER TABLE frames ADD COLUMN resolution TEXT DEFAULT '1080x1920'");
+}
+
+// Migration: add allowMorph column to themes if missing
+const themeMorphColumns = db.prepare("PRAGMA table_info(themes)").all();
+if (!themeMorphColumns.some((col) => col.name === 'allowMorph')) {
+  db.exec("ALTER TABLE themes ADD COLUMN allowMorph INTEGER DEFAULT 0");
+}
+
+// Migration: add orientation column to frames if missing
+const frameOrientationColumns = db.prepare("PRAGMA table_info(frames)").all();
+if (!frameOrientationColumns.some((col) => col.name === 'orientation')) {
+  db.exec("ALTER TABLE frames ADD COLUMN orientation TEXT DEFAULT 'portrait'");
+}
+
 // Seed existing presets for KARTUN 3D and PROFESI if ai_presets is empty
 const presetCount = db.prepare('SELECT COUNT(*) as count FROM ai_presets').get();
 if (presetCount.count === 0) {

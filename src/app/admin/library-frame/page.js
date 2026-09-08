@@ -21,6 +21,7 @@ export default function LibraryFrame() {
   const [editCategory, setEditCategory] = useState('KARTUN 3D');
   const [editCutCount, setEditCutCount] = useState(1);
   const [editLayoutStyle, setEditLayoutStyle] = useState('single');
+  const [editOrientation, setEditOrientation] = useState('portrait');
   const [editMargin, setEditMargin] = useState(0);
   const [editMarginSide, setEditMarginSide] = useState(0);
   const [editGap, setEditGap] = useState(16);
@@ -44,6 +45,7 @@ export default function LibraryFrame() {
     setEditCategory(frame.category || 'KARTUN 3D');
     setEditCutCount(frame.cutCount || (layout === 'double-strip-6' ? 3 : 1));
     setEditLayoutStyle(layout);
+    setEditOrientation(frame.orientation || 'portrait');
 
     // Provide calibrated defaults for 6-cut double strips if existing frame has 0 margins
     const isDouble6 = layout === 'double-strip-6' || layout === 'grid-6';
@@ -60,6 +62,7 @@ export default function LibraryFrame() {
       category: editCategory,
       cutCount: Number(editCutCount) || 1,
       layoutStyle: editLayoutStyle,
+      orientation: editOrientation,
       margin: Number(editMargin) || 0,
       marginSide: Number(editMarginSide) || 0,
       gap: Number(editGap) || 0,
@@ -181,9 +184,16 @@ export default function LibraryFrame() {
                 
                 {/* ACTION BUTTONS: EDIT & DELETE */}
                 <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
-                    {LAYOUT_LABELS[frame.layoutStyle] || `${frame.cutCount || 1}-CUT`}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                      {LAYOUT_LABELS[frame.layoutStyle] || `${frame.cutCount || 1}-CUT`}
+                    </span>
+                    {frame.resolution && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
+                        {frame.resolution}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -240,6 +250,35 @@ export default function LibraryFrame() {
                   <option key={cat.id} value={cat.name}>{cat.name}</option>
                 ))}
               </select>
+            </div>
+
+            {/* Orientation Selector */}
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Orientasi Frame</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditOrientation('portrait')}
+                  className={`flex-1 p-2 text-xs font-bold border-2 rounded-lg transition-all cursor-pointer ${
+                    editOrientation === 'portrait'
+                      ? 'border-[#0024C1] bg-blue-50 text-[#0024C1]'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  📱 Portrait
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditOrientation('landscape')}
+                  className={`flex-1 p-2 text-xs font-bold border-2 rounded-lg transition-all cursor-pointer ${
+                    editOrientation === 'landscape'
+                      ? 'border-[#0024C1] bg-blue-50 text-[#0024C1]'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  🖥️ Landscape
+                </button>
+              </div>
             </div>
 
             <div>

@@ -149,7 +149,7 @@ function WebcamCapturePanel({ onCapture, capturedPhoto, onRetake, onDimensionsMe
     setIsVideoReady(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1080 }, height: { ideal: 1920 } },
+        video: { facingMode: 'user' },
         audio: false,
       });
       streamRef.current = stream;
@@ -325,12 +325,13 @@ function WorkshopContent() {
   const initialName = searchParams.get('name') || '';
   const initialPrompt = searchParams.get('prompt') || '';
   const initialToolName = searchParams.get('toolName') || 'smart_edit_wan27';
+  const initialImageUrl = searchParams.get('imageUrl') || '';
 
   const [category, setCategory] = useState(initialCategory);
   const [themeName, setThemeName] = useState(initialName);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [model, setModel] = useState(initialToolName);
-  const [capturedPhoto, setCapturedPhoto] = useState('');
+  const [capturedPhoto, setCapturedPhoto] = useState(initialImageUrl);
 
   // Aspect ratio tracking — preserves source photo dimensions for AI generation
   const [capturedWidth, setCapturedWidth] = useState(0);
@@ -348,6 +349,48 @@ function WorkshopContent() {
   const [lastProvider, setLastProvider] = useState('');
   const [attemptLog, setAttemptLog] = useState([]);
   const [showDebug, setShowDebug] = useState(false);
+
+  // Load image from URL if coming from Style Library — convert to base64
+  useEffect(() => {
+    if (initialImageUrl) {
+      const loadImage = async (url) => {
+        try {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = url;
+          });
+          // Convert to base64 via canvas
+          const cvs = document.createElement('canvas');
+          cvs.width = img.naturalWidth;
+          cvs.height = img.naturalHeight;
+          const ctx = cvs.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const dataUrl = cvs.toDataURL('image/jpeg', 0.92);
+          setCapturedPhoto(dataUrl);
+          handleDimensionsMeasured(img.naturalWidth, img.naturalHeight);
+        } catch (err) {
+          // Fallback: try via proxy
+          console.warn('Direct load failed, trying proxy:', err.message);
+          try {
+            const res = await fetch(`/api/proxy-image?url=${encodeURIComponent(url)}`);
+            const data = await res.json();
+            if (data?.dataUrl) {
+              setCapturedPhoto(data.dataUrl);
+              const img2 = new Image();
+              img2.onload = () => handleDimensionsMeasured(img2.naturalWidth, img2.naturalHeight);
+              img2.src = data.dataUrl;
+            }
+          } catch (e2) {
+            console.warn('Proxy load also failed:', e2.message);
+          }
+        }
+      };
+      loadImage(initialImageUrl);
+    }
+  }, []);
 
   // Dynamic presets — load from database first, fallback to hardcoded
   const dbPresets = aiPresets
@@ -437,7 +480,7 @@ function WorkshopContent() {
         body: JSON.stringify({
           prompt,
           category,
-          model,
+          toolName: model,
           imageBase64: capturedPhoto,
           aspectRatio: detectedAspectRatio,
           targetWidth,

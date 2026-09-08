@@ -23,7 +23,7 @@ export async function POST(request) {
       const insertMany = db.transaction((items) => {
         for (const preset of items) {
           const id = preset.id || `preset_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-          stmt.run(id, preset.category || '', preset.label || '', preset.prompt || '', preset.isActive ? 1 : 0, id);
+          stmt.run(id, preset.category || '', preset.label || '', preset.prompt || '', preset.isActive !== undefined ? (preset.isActive ? 1 : 0) : 1, id);
         }
       });
 
@@ -37,7 +37,7 @@ export async function POST(request) {
     db.prepare(`
       INSERT OR REPLACE INTO ai_presets (id, category, label, prompt, isActive, createdAt)
       VALUES (?, ?, ?, ?, ?, COALESCE((SELECT createdAt FROM ai_presets WHERE id = ?), datetime('now')))
-    `).run(id, body.category || '', body.label || '', body.prompt || '', body.isActive ? 1 : 0, id);
+    `    ).run(id, body.category || '', body.label || '', body.prompt || '', body.isActive !== undefined ? (body.isActive ? 1 : 0) : 1, id);
 
     const preset = db.prepare('SELECT * FROM ai_presets WHERE id = ?').get(id);
     return NextResponse.json({ ...preset, isActive: !!preset.isActive });

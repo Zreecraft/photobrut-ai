@@ -14,7 +14,7 @@ export async function PUT(request, { params }) {
     }
 
     const stmt = db.prepare(`
-      UPDATE frames SET name=?, url=?, category=?, cutCount=?, layoutStyle=?, margin=?, marginSide=?, gap=?, gapX=?, isActive=?
+      UPDATE frames SET name=?, url=?, category=?, cutCount=?, layoutStyle=?, resolution=?, orientation=?, margin=?, marginSide=?, gap=?, gapX=?, isActive=?
       WHERE id=?
     `);
 
@@ -24,6 +24,8 @@ export async function PUT(request, { params }) {
       body.category ?? existing.category,
       Number(body.cutCount ?? existing.cutCount),
       body.layoutStyle ?? existing.layoutStyle,
+      body.resolution ?? existing.resolution,
+      body.orientation ?? existing.orientation,
       Number(body.margin ?? existing.margin),
       Number(body.marginSide ?? existing.marginSide),
       Number(body.gap ?? existing.gap),

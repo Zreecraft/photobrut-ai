@@ -19,12 +19,12 @@ export default function PilihFrameTemplate() {
 
   // Fallback demo frames if admin hasn't added custom frames yet
   const fallbackFrames = [
-    { id: 'f-def-1', name: 'SINGLE FULL', category: activeCategory, cutCount: 1, layoutStyle: 'single', url: '', isActive: true },
-    { id: 'f-def-2', name: 'DOUBLE SPLIT', category: activeCategory, cutCount: 2, layoutStyle: 'double-split', url: '', isActive: true },
-    { id: 'f-def-3', name: 'TRIPLE STRIP (3-CUT)', category: activeCategory, cutCount: 3, layoutStyle: 'triple-strip', url: '', isActive: true },
-    { id: 'f-def-4', name: 'CLASSIC 4-CUT', category: activeCategory, cutCount: 4, layoutStyle: 'strip-4', url: '', isActive: true },
-    { id: 'f-def-5', name: 'GRID 2X2 (4-CUT)', category: activeCategory, cutCount: 4, layoutStyle: 'grid-4', url: '', isActive: true },
-    { id: 'f-def-6', name: 'DOUBLE STRIP (6-CUT)', category: activeCategory, cutCount: 3, layoutStyle: 'double-strip-6', url: '', isActive: true },
+    { id: 'f-def-1', name: 'SINGLE FULL', category: activeCategory, cutCount: 1, layoutStyle: 'single', orientation: 'portrait', url: '', isActive: true },
+    { id: 'f-def-2', name: 'DOUBLE SPLIT', category: activeCategory, cutCount: 2, layoutStyle: 'double-split', orientation: 'portrait', url: '', isActive: true },
+    { id: 'f-def-3', name: 'TRIPLE STRIP', category: activeCategory, cutCount: 3, layoutStyle: 'triple-strip', orientation: 'portrait', url: '', isActive: true },
+    { id: 'f-def-4', name: 'CLASSIC 4-CUT', category: activeCategory, cutCount: 4, layoutStyle: 'strip-4', orientation: 'portrait', url: '', isActive: true },
+    { id: 'f-def-5', name: 'GRID 2X2', category: activeCategory, cutCount: 4, layoutStyle: 'grid-4', orientation: 'portrait', url: '', isActive: true },
+    { id: 'f-def-6', name: 'DOUBLE STRIP 6', category: activeCategory, cutCount: 6, layoutStyle: 'double-strip-6', orientation: 'portrait', url: '', isActive: true },
   ];
 
   const displayFrames = activeFrames.length > 0 ? activeFrames : fallbackFrames;
@@ -36,17 +36,21 @@ export default function PilihFrameTemplate() {
 
   const handleSelectFrame = (frameItem) => {
     setSelectedFrameId(frameItem.id);
+    const orient = frameItem.orientation || 'portrait';
     setSessionData({
       frameUrl: frameItem.url,
       cutCount: Number(frameItem.cutCount || 1),
+      frameOrientation: orient,
     });
   };
 
   const handleProceed = () => {
     const chosenFrame = displayFrames.find((f) => f.id === selectedFrameId) || displayFrames[0];
+    const orient = chosenFrame.orientation || 'portrait';
     setSessionData({
       frameUrl: chosenFrame.url,
       cutCount: Number(chosenFrame.cutCount || 1),
+      frameOrientation: orient,
     });
     router.push('/identitas');
   };
